@@ -1,7 +1,8 @@
-import type { EvidenceScope, Provider, RetrievalMethod } from "../lib/api";
+import type { EvidenceScope, ExecutionMode, Provider, RetrievalMethod } from "../lib/api";
 
 interface ConfigurationPanelProps {
   repository: string;
+  executionMode: ExecutionMode;
   retrievalMethod: RetrievalMethod;
   evidenceScope: EvidenceScope;
   provider: Provider;
@@ -10,6 +11,7 @@ interface ConfigurationPanelProps {
   advancedOpen: boolean;
   configOpen: boolean;
   onRepositoryChange: (value: string) => void;
+  onExecutionModeChange: (value: ExecutionMode) => void;
   onRetrievalMethodChange: (value: RetrievalMethod) => void;
   onEvidenceScopeChange: (value: EvidenceScope) => void;
   onProviderChange: (value: Provider) => void;
@@ -17,6 +19,12 @@ interface ConfigurationPanelProps {
   onMaxOutputTokensChange: (value: number) => void;
   onToggleAdvanced: () => void;
 }
+
+const modeAccent: Record<ExecutionMode, string> = {
+  standard: "accent-blue",
+  agent: "accent-cyan",
+  agent_verified: "accent-green",
+};
 
 const methodAccent: Record<RetrievalMethod, string> = {
   hybrid: "accent-blue",
@@ -101,6 +109,18 @@ export function ConfigurationPanel(props: ConfigurationPanelProps) {
       <div className="section-divider" />
       <p className="eyebrow mb-4">Configuration</p>
       <div className="space-y-4">
+        <SelectField
+          label="Mode"
+          ariaLabel="Execution mode"
+          value={props.executionMode}
+          accent={modeAccent[props.executionMode]}
+          onChange={(value) => props.onExecutionModeChange(value as ExecutionMode)}
+        >
+          <option value="standard">Standard QA</option>
+          <option value="agent">Agentic QA</option>
+          <option value="agent_verified">Agentic QA + Evidence Verification</option>
+        </SelectField>
+
         <SelectField
           label="Retrieval"
           ariaLabel="Retrieval method"

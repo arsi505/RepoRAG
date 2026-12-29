@@ -1,3 +1,4 @@
+export type ExecutionMode = "standard" | "agent" | "agent_verified";
 export type RetrievalMethod = "hybrid" | "vector" | "bm25" | "reranked";
 export type EvidenceScope = "all" | "code" | "docs";
 export type Provider = "deepseek" | "gemini" | "openai";
@@ -5,6 +6,7 @@ export type Provider = "deepseek" | "gemini" | "openai";
 export interface QaRequest {
   repository: string;
   question: string;
+  mode?: ExecutionMode;
   retrieval_method: RetrievalMethod;
   evidence_scope: EvidenceScope;
   provider: Provider;
@@ -32,9 +34,56 @@ export interface TokenUsage {
   total_tokens?: number;
 }
 
+export interface AgentStepSummary {
+  step_number: number;
+  action_type: string;
+  tool_name: string | null;
+  arguments: Record<string, unknown>;
+  tool_success: boolean | null;
+  observation_summary: string;
+  new_evidence_ids: string[];
+  latency_seconds: number;
+}
+
+export interface AgentTraceSummary {
+  stopping_reason: string;
+  status: string;
+  llm_calls: number;
+  tool_calls: number;
+  total_latency_seconds: number;
+  steps: AgentStepSummary[];
+}
+
+export interface ClaimVerificationSummary {
+  claim_id: string;
+  claim_text: string;
+  cited_source_ids: string[];
+  evidence_spans: string[];
+  status: "SUPPORTED" | "PARTIALLY_SUPPORTED" | "UNSUPPORTED";
+  explanation: string;
+  has_provenance_mismatch: boolean;
+  unmatched_files: string[];
+  unmatched_symbols: string[];
+  mismatched_line_ranges: number[][];
+}
+
+export interface VerificationSummary {
+  verification_status: string;
+  total_claims: number;
+  supported_count: number;
+  partially_supported_count: number;
+  unsupported_count: number;
+  revised: boolean;
+  abstained: boolean;
+  unverified_reason: string | null;
+  claims: ClaimVerificationSummary[];
+}
+
 export interface QaResponse {
   question: string;
   repository: string;
+  mode?: ExecutionMode;
+  status?: string;
   retrieval_method: RetrievalMethod;
   evidence_scope: EvidenceScope;
   provider: Provider;
@@ -45,6 +94,8 @@ export interface QaResponse {
   generation_latency_seconds: number | null;
   usage: TokenUsage | null;
   sources: SourceEvidence[];
+  agent_trace?: AgentTraceSummary | null;
+  verification?: VerificationSummary | null;
 }
 
 interface ApiErrorBody {

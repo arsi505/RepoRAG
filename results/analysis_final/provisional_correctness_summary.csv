@@ -1,0 +1,4 @@
+mode,evaluable_gold_facts,present_facts,partial_facts,missing_facts,provisional_fact_presence_rate,provisional_fact_present_or_partial_rate,reviewer_type,human_confirmed
+standard,57,35,16,6,0.614,0.8947,ai_assisted_provisional,false
+agent,61,48,10,3,0.7869,0.9508,ai_assisted_provisional,false
+agent_verified,55,39,9,7,0.7091,0.8727,ai_assisted_provisional,false

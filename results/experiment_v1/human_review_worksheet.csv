@@ -1,0 +1,1050 @@
+question_id,repository,question_type,mode,status,question,gold_facts_count,gold_facts,final_answer,cited_source_ids,gold_fact_hits_csv,claim_labels_csv,failure_category,reviewer_notes
+rtc-local-1,RealTimeCollab,local,standard,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","`JwtAuthGuard` handles HTTP Bearer tokens in two main steps:
+
+1. **Token extraction** — `extractTokenFromHeader` reads `request.headers.authorization`. If the header is absent, it returns `undefined`. Otherwise it splits the header on a space and returns the second segment only when the first segment is exactly `Bearer`; otherwise it returns `undefined` [S1].
+
+2. **Validation** — `canActivate` gets the HTTP request via `context.switchToHttp().getRequest()`, calls `extractTokenFromHeader`, and throws `UnauthorizedException('Missing authentication token')` when no token was extracted. It then calls `this.jwtService.verifyAsync` on the token. On success, it maps `payload.sub` and `payload.email` onto `request.user` as `{ userId, email }` and returns `true`. If verification throws, it catches the error and throws `UnauthorizedException('Invalid or expired authentication token')` [S2].
+
+The surrounding configuration registers `JwtModule` with a secret from `JWT_SECRET` and `expiresIn: '1d'`, and the documentation describes the same flow: extract the Bearer token, validate signature and expiration with `verifyAsync()`, reject missing/invalid/expired tokens with `401`, and attach `{ userId: payload.sub, email: payload.email }` to `request.user` [S3][S4]. The protected `GET /auth/me` endpoint applies this guard via `@UseGuards(JwtAuthGuard)` [S5].","S1,S2,S3,S4,S5",,,,
+rtc-local-1,RealTimeCollab,local,agent,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","`JwtAuthGuard` handles HTTP Bearer token authentication as follows:
+
+1. **Obtain the HTTP request**: `canActivate` calls `context.switchToHttp().getRequest<Request>()` [S2][S4].
+
+2. **Extract the token**:
+   - `extractTokenFromHeader` reads `request.headers.authorization` [S3][S4].
+   - If the header is absent, it returns `undefined` [S3][S4].
+   - Otherwise, it splits the header on a space into `[type, token]` and returns `token` only when `type === 'Bearer'` [S3][S4].
+   - This is an exact `'Bearer'` comparison, not a case-insensitive one [S3][S4].
+
+3. **Reject missing tokens**:
+   - If no token was extracted, `canActivate` throws `UnauthorizedException('Missing authentication token')` [S2][S4].
+
+4. **Verify the token**:
+   - It calls `this.jwtService.verifyAsync<{ sub: string; email: string }>(token)` on the injected `JwtService` [S1][S2][S4].
+   - If verification succeeds, it attaches `{ userId: payload.sub, email: payload.email }` to `request.user` [S2][S4].
+   - If verification throws, it throws `UnauthorizedException('Invalid or expired authentication token')` [S2][S4].
+
+5. **Allow the request**: After successful verification, `canActivate` returns `true` [S2][S4].
+
+The guard defines the expected payload shape as `sub` and `email`, but the supplied code does not show separate runtime checks that those fields are present; it relies on `verifyAsync` and then reads them [S2][S4].","S2,S4,S3,S1",,,,
+rtc-local-1,RealTimeCollab,local,agent_verified,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","`JwtAuthGuard` handles HTTP Bearer-token extraction and validation as follows:
+
+- In `canActivate`, it obtains the HTTP request via `context.switchToHttp().getRequest<Request>()` [S2, S8].
+- `extractTokenFromHeader` reads `request.headers.authorization` [S1, S8].
+- If the authorization header is absent, it returns `undefined` [S1, S8].
+- Otherwise, it splits the authorization header on a space into `[type, token]` [S1, S8].
+- It returns `token` only when `type === 'Bearer'`; otherwise it returns `undefined` [S1, S8].
+- If no token was extracted, `JwtAuthGuard` throws `UnauthorizedException('Missing authentication token')` [S2, S8].
+- It then validates the token by calling `jwtService.verifyAsync<{ sub: string; email: string }>(token)` [S2, S8].
+- On successful verification, it sets `request.user` to `{ userId: payload.sub, email: payload.email }` [S2, S8].
+- Any error during token verification is caught and converted to `UnauthorizedException('Invalid or expired authentication token')` [S2, S8].
+- If verification succeeds, `JwtAuthGuard` returns `true` [S2, S8].
+
+Additional guard context: `JwtAuthGuard` is injectable [S5, S8] and is applied to the `GET /auth/me` route [S3, S6].
+
+Based on the available evidence, the following configuration details are partially supported and should be treated as unconfirmed: `JwtService` is configured in `AuthModule` with a secret derived from `JWT_SECRET` via `validateJwtSecret` [S4]; `JwtService` is configured in `AuthModule` with `signOptions: { expiresIn: '1d' }` [S4]; and `JwtAuthGuard` is provided by `AuthModule` [S4].",S4,,,,
+rtc-local-2,RealTimeCollab,local,standard,completed,How does PresenceReaperService schedule heartbeats and dead-server reaper scans on module initialization?,4,Adds serverId to Redis 'presence:servers' set | Sends an initial heartbeat in onModuleInit | Schedules heartbeatInterval every 3000 ms | Schedules reaperInterval every 5000 ms,"## Scheduling behavior in `onModuleInit()`
+
+On module initialization, `PresenceReaperService.onModuleInit()` does the following, in order [S1]:
+
+1. **Reads the Redis client** via `this.redisService.getClient()` [S1].
+2. **Registers this server** by calling `sAdd` on the key built from `key('presence', 'servers')` with this instance's `serverId` [S1]. The `serverId` is a `randomUUID()` assigned as a readonly field on the service [S4].
+3. **Sends one immediate heartbeat** by awaiting `this.sendHeartbeat()` before any interval is set [S1].
+4. **Starts the heartbeat interval**: `setInterval(..., 3000)` — i.e., every 3 seconds — which calls `this.sendHeartbeat()`. If that promise rejects, the error is swallowed and logged with `this.logger.warn('Failed to send heartbeat', err?.message)` [S1]. The inline comment notes the heartbeat TTL is 10s, so the 3s cadence is set to refresh before expiry [S1]; the spec corroborates a heartbeat TTL of `> 0` and `<= 10` [S2].
+5. **Starts the reaper-scan interval**: `setInterval(..., 5000)` — i.e., every 5 seconds — which calls `this.reapDeadServers()`, logging `'Error in periodic reaper scan'` at warn level on rejection [S1].
+6. **Logs** `PresenceReaperService initialized for server ${this.serverId}` [S1].
+
+The two interval handles are stored in the service's `heartbeatInterval` and `reaperInterval` fields (both typed `NodeJS.Timeout | undefined`), alongside a `leftCallback` field [S4]. The class declares `OnModuleInit` and `OnApplicationShutdown` [S4], and the test suite exercises shutdown behavior via `onApplicationShutdown()` [S5] — but the supplied code only shows the initialization path, not how the intervals are cleared on shutdown.
+
+**Cautious inference:** Because `onModuleInit` is marked `async` and `await`s the `sAdd` and the initial `sendHeartbeat()` before creating the intervals, the periodic timers are only registered after server registration and the first heartbeat succeed; a test that awaits `onModuleInit()` will have both intervals running [S1][S2].","S1,S4,S2,S5",,,,
+rtc-local-2,RealTimeCollab,local,agent,completed,How does PresenceReaperService schedule heartbeats and dead-server reaper scans on module initialization?,4,Adds serverId to Redis 'presence:servers' set | Sends an initial heartbeat in onModuleInit | Schedules heartbeatInterval every 3000 ms | Schedules reaperInterval every 5000 ms,"## Scheduling on module initialization
+
+`onModuleInit()` [S4] performs the setup in this order:
+
+1. **Register the server** — adds `this.serverId` to the Redis set keyed `presence:servers` via `client.sAdd(...)` [S4].
+2. **Immediate initial heartbeat** — `await this.sendHeartbeat()` runs once before any interval is started [S4]. `sendHeartbeat()` writes `Date.now()` to the key `presence:server:<serverId>:heartbeat` with `EX: 10` (a 10-second expiry) [S6].
+3. **Heartbeat interval** — `this.heartbeatInterval = setInterval(...)` calls `sendHeartbeat()` every **3000 ms** [S4]. The comment in the code notes ""Heartbeat every 3 seconds (TTL is 10s)"" [S4], and the 10s TTL is what `sendHeartbeat()` actually sets via `{ EX: 10 }` [S6]. A rejected promise is caught and logged as a warning (`'Failed to send heartbeat'`) rather than crashing [S4].
+4. **Reaper interval** — `this.reaperInterval = setInterval(...)` calls `reapDeadServers()` every **5000 ms** [S4], likewise catching and warning on errors (`'Error in periodic reaper scan'`) [S4].
+5. Finally logs initialization for the server ID [S4].
+
+So heartbeats are sent immediately and then every 3s, while dead-server scans begin after the first 5s tick (no immediate scan is performed at init); the heartbeat's 10s TTL is what makes an absent heartbeat detectable by the reaper, which checks for a missing heartbeat key on other servers [S7].
+
+## Teardown
+
+Both intervals are stored on the instance (`heartbeatInterval`, `reaperInterval`) and cleared on shutdown in `onApplicationShutdown()`, which sets them back to `undefined` [S5], alongside deleting this server's heartbeat/socket keys and removing it from the servers set [S5].","S4,S6,S7,S5",,,,
+rtc-local-2,RealTimeCollab,local,agent_verified,completed,How does PresenceReaperService schedule heartbeats and dead-server reaper scans on module initialization?,4,Adds serverId to Redis 'presence:servers' set | Sends an initial heartbeat in onModuleInit | Schedules heartbeatInterval every 3000 ms | Schedules reaperInterval every 5000 ms,"On module initialization, `PresenceReaperService.onModuleInit` runs [S4].
+
+- It obtains the Redis client and adds its own `serverId` to the global `presence:servers` set using `sAdd` [S4].
+- It awaits `sendHeartbeat()` once before starting timers [S4]. `sendHeartbeat` writes the current timestamp to `presence:server:<serverId>:heartbeat` with a 10-second expiry (`{ EX: 10 }`) [S6].
+- It starts `this.heartbeatInterval` as a `setInterval` that calls `sendHeartbeat()` every 3 seconds [S4]. Heartbeat failures are caught and logged with `this.logger.warn('Failed to send heartbeat', ...)` rather than thrown [S4].
+- It starts `this.reaperInterval` as a second `setInterval` that calls `reapDeadServers()` every 5 seconds [S4]. Reaper scan errors are caught and logged as `'Error in periodic reaper scan'` [S4].
+- It logs that the service is initialized for its `serverId` [S4].
+
+For each reaper scan, the scan iterates over all servers except its own using `if (sid === this.serverId) continue;` [S6][S7] and checks for the absence of each server’s heartbeat key [S6][S7].
+
+Based on the available evidence, the statement that the 10s TTL combined with the 3s heartbeat is what makes a server appear dead is only partially supported: S6 supports the 10s TTL and S7 supports declaring a server dead on a missing heartbeat key, but the 3s heartbeat cadence is not confirmed by S6/S7 and appears in S4; the dead-detection mechanism is the 10s expiry lapse, with 3s being the refresh cadence [S4][S6][S7].
+
+On shutdown, `onApplicationShutdown` clears both intervals and sets them to `undefined` [S5], and deletes the heartbeat key, socket set, and server registration [S5].","S4,S6,S7,S5",,,,
+rtc-cross-1,RealTimeCollab,cross_file,standard,completed,How are WebSocket connections authenticated and assigned a server connection ID during gateway initialization?,3,"RealtimeGateway.afterInit registers a Socket.IO server.use middleware | SocketAuthService.authenticateSocket reads socket.handshake.auth.token and verifies JWT | Assigns socket.data.user, socket.data.serverId, and connectionId as '<serverId>:<socket.id>'","WebSocket authentication happens once during the initial Socket.IO handshake, before the socket is admitted to the `/realtime` namespace:
+
+- The client must send its JWT access token in `socket.handshake.auth.token`; tokens sent through query parameters, URLs, or event payloads are rejected. `SocketAuthService` verifies the token using the application `JwtService` and secret [S1].
+- Missing/empty tokens are rejected with `""Authentication required""`; invalid, expired, or malformed tokens are rejected with `""Invalid or expired authentication token""`. Rejection occurs at the Socket.IO namespace middleware level, producing `connect_error` on the client [S1].
+- On successful verification, the gateway sets `socket.data.user` to `{ userId: payload.sub, email: payload.email }`. Client-supplied `userId` values are ignored, and passwords, hashes, raw JWTs, and secrets are not stored on `socket.data` [S1].
+
+After authentication, `RealtimeGateway.handleConnection()` requires `socket.data.user`, `socket.data.connectionId`, and `socket.data.serverId`. If any of these are missing, it immediately calls `socket.disconnect(true)`; otherwise it registers the socket via `presenceService.registerSocket(socket.data.connectionId, socket.data.user, socket.data.serverId)` [S2]. The gateway is configured for namespace `/realtime` [S3].
+
+However, the supplied evidence does **not** show where or how `socket.data.connectionId` and `socket.data.serverId` are generated or assigned during initialization. It only shows that `handleConnection` expects them to already be present and passes them to `PresenceService` [S2]. The Redis documentation references server IDs, connection IDs, and keys such as `presence:server:${serverId}:sockets` and `presence:socket:${connId}` [S4], but it does not document the initialization-time assignment mechanism. Therefore, I don't have enough repository evidence to explain exactly how the server connection ID is assigned.","S1,S2,S3,S4",,,,
+rtc-cross-1,RealTimeCollab,cross_file,agent,completed,How are WebSocket connections authenticated and assigned a server connection ID during gateway initialization?,3,"RealtimeGateway.afterInit registers a Socket.IO server.use middleware | SocketAuthService.authenticateSocket reads socket.handshake.auth.token and verifies JWT | Assigns socket.data.user, socket.data.serverId, and connectionId as '<serverId>:<socket.id>'","During gateway initialization, `RealtimeGateway.afterInit` installs a Socket.IO middleware via `server.use(...)` that authenticates each socket before admission and attaches identity/connection metadata [S3].
+
+- **Authentication:** The middleware calls `this.socketAuthService.authenticateSocket(socket)` [S3]. Per the architecture docs, clients must send a JWT in `socket.handshake.auth.token`; `SocketAuthService` verifies it, and missing/invalid credentials cause rejection through the Socket.IO middleware (`connect_error`) [S4]. On success, the returned user is stored in `socket.data.user` [S3].
+- **Server ID:** The middleware assigns `socket.data.serverId = this.presenceReaperService.getServerId()` [S3].
+- **Connection ID:** It sets `socket.data.connectionId = `${socket.data.serverId}:${socket.id}``, combining the server ID with the Socket.IO socket ID [S3].
+- **Error handling:** If authentication throws an `HttpException`, the middleware rejects with that exception’s message; otherwise it rejects with `""Authentication required""` [S3].
+
+After the middleware completes with `next()`, `handleConnection` verifies that `socket.data.user`, `connectionId`, and `serverId` are all present; if not, it disconnects the socket [S1]. If present, it calls `presenceService.registerSocket(connectionId, user, serverId)` [S1], which stores the connection in Redis under a socket hash containing `userId` and `serverId`, and adds the connection ID to the server’s socket set [S10]. The `AuthenticatedSocketData` type reflects these optional fields: `user`, `serverId`, and `connectionId` [S6].","S3,S4,S1,S10,S6",,,,
+rtc-cross-1,RealTimeCollab,cross_file,agent_verified,completed,How are WebSocket connections authenticated and assigned a server connection ID during gateway initialization?,3,"RealtimeGateway.afterInit registers a Socket.IO server.use middleware | SocketAuthService.authenticateSocket reads socket.handshake.auth.token and verifies JWT | Assigns socket.data.user, socket.data.serverId, and connectionId as '<serverId>:<socket.id>'","## Authentication and connection-ID assignment
+
+Authentication and ID assignment happen in the gateway's `afterInit` hook, which registers a Socket.IO middleware via `server.use(...)` [S2][S9].
+
+**Per-connection middleware flow** [S2]:
+
+1. `this.socketAuthService.authenticateSocket(socket)` is awaited to authenticate the socket.
+2. On success, it attaches three fields to `socket.data`:
+   - `socket.data.user` — the authenticated user returned by the auth service
+   - `socket.data.serverId` — obtained from `this.presenceReaperService.getServerId()`
+   - `socket.data.connectionId` — composed as `` `${socket.data.serverId}:${socket.id}` ``, i.e. the server ID plus the Socket.IO socket ID
+3. `next()` admits the connection.
+4. On failure, the error is passed to `next(...)`: if it is an `HttpException`, its `.message` is forwarded; otherwise a generic `'Authentication required'` error is returned [S2].
+
+The socket data contract is declared in `AuthenticatedSocketData` with optional `user`, `serverId`, and `connectionId` fields [S5].
+
+## Post-handshake validation and registration
+
+`handleConnection` then re-checks that all three fields exist. If any is missing, the socket is disconnected with `socket.disconnect(true)` and registration is skipped; otherwise `presenceService.registerSocket(connectionId, user, serverId)` is called [S1][S9].
+
+`registerSocket` persists the connection in Redis by writing a hash at a key scoped to `connectionId` containing `userId` and `serverId`, and adding the `connectionId` to a per-server set keyed by `serverId` [S8][S10]. This is described in the code comment as registering the socket ""under distributed connection identity"" [S10].
+
+## Fallback behavior
+
+Both `handleDisconnect` [S7] and `handleWorkspaceJoin` [S4] also compute the same composite identity — `` `${presenceReaperService.getServerId()}:${socket.id}` `` — as a fallback when `socket.data.connectionId` is absent, which is consistent with the format assigned in `afterInit`.
+
+## Not covered by the evidence
+
+The internal mechanics of `socketAuthService.authenticateSocket(socket)` (e.g., how tokens are extracted and validated) and `presenceReaperService.getServerId()` are not shown in the supplied code. I don't have enough repository evidence to describe those implementation details confidently.","S2,S9,S5,S1,S8,S10,S7,S4",,,,
+rtc-cross-2,RealTimeCollab,cross_file,standard,completed,How does DocumentsService.create atomically persist a new document and record its creation activity?,3,Runs inside prisma.$transaction | Creates document with version 1 and trimmed title | Calls ActivityRecorderService.record with DOCUMENT_CREATED and EntityType DOCUMENT,"`DocumentsService.create` first checks room access via `workspaceAccess.ensureRoomAccessById(roomId, userId)` [S2]. It then opens an interactive `prisma.$transaction` and performs both writes through the same transaction client `tx` [S2]:
+
+1. Creates the document with `tx.document.create`, setting:
+   - `roomId`
+   - trimmed `title`
+   - `content` to the DTO value or `''` if undefined
+   - `createdById: userId`
+   - `version: 1` [S2]
+
+2. Records activity with `activityRecorder.record(tx, ...)`, using:
+   - `workspaceId` from the accessed room
+   - `actorId: userId`
+   - `action: ActivityAction.DOCUMENT_CREATED`
+   - `entityType: ActivityEntityType.DOCUMENT`
+   - `entityId: createdDoc.id`
+   - metadata containing the document title and room ID [S2]
+
+Because both the document creation and activity recording use the same `tx` inside the transaction, they are persisted together as one transaction [S2]. The document is then returned from the transaction.
+
+After the transaction completes, realtime publication is attempted outside the transaction via `publishDocumentCreated(document)`; failures are caught, logged as a warning, and do not prevent returning the document [S2]. The spec also verifies that creation sends version `1`, sets `createdById`, and publishes the created document [S1].","S2,S1",,,,
+rtc-cross-2,RealTimeCollab,cross_file,agent,completed,How does DocumentsService.create atomically persist a new document and record its creation activity?,3,Runs inside prisma.$transaction | Creates document with version 1 and trimmed title | Calls ActivityRecorderService.record with DOCUMENT_CREATED and EntityType DOCUMENT,"`DocumentsService.create` persists the document and its creation activity inside a single Prisma interactive transaction [S2][S7]:
+
+1. **Access check first (outside the transaction).** It calls `workspaceAccess.ensureRoomAccessById(roomId, userId)` and destructures `room`, using `room.workspaceId` later for the activity entry [S2][S7].
+
+2. **Transactional persistence.** Inside `this.prisma.$transaction(async (tx) => { ... })` it:
+   - Creates the document via `tx.document.create` with `roomId`, the trimmed `dto.title`, `dto.content` (defaulting to `''` when undefined), `createdById: userId`, and `version: 1` [S2][S7].
+   - Records the activity via `this.activityRecorder.record(tx, { ... })`, passing the **same transaction client `tx`**, with `workspaceId: room.workspaceId`, `actorId: userId`, `action: ActivityAction.DOCUMENT_CREATED`, `entityType: ActivityEntityType.DOCUMENT`, `entityId: createdDoc.id`, and metadata `{ title, roomId }` from the newly created document [S2][S7].
+   - Returns `createdDoc` from the callback [S2][S7].
+
+   Because both writes use the same transaction client, they are committed together; if either fails, the transaction does not commit. (The rollback behavior is implied by the `$transaction` wrapper rather than shown directly in this snippet.)
+
+3. **Realtime publication after commit (non-transactional).** After the transaction resolves, it calls `realtimePublisher.publishDocumentCreated(document)` inside a `try/catch`. A publication error is only logged as a warning and does not undo or prevent returning the created document [S2][S7].
+
+`ActivityRecorderService` is injected into the service constructor, alongside Prisma, workspace access, and realtime publisher [S1][S7]. The exact SQL/commit behavior inside `activityRecorder.record` is not shown in the supplied evidence.","S2,S7,S1",,,,
+rtc-cross-2,RealTimeCollab,cross_file,agent_verified,completed,How does DocumentsService.create atomically persist a new document and record its creation activity?,3,Runs inside prisma.$transaction | Creates document with version 1 and trimmed title | Calls ActivityRecorderService.record with DOCUMENT_CREATED and EntityType DOCUMENT,"`DocumentsService.create` performs the document insert and activity record inside a single Prisma interactive transaction [S1][S9].
+
+1. It first verifies room access via `workspaceAccess.ensureRoomAccessById(roomId, userId)` and retrieves the room’s `workspaceId` [S1][S9].
+2. It opens `this.prisma.$transaction(async (tx) => { ... })` [S1][S9].
+3. Inside that transaction, it creates the document with `tx.document.create`, setting:
+   - `roomId`
+   - `title: dto.title.trim()`
+   - `content` to `dto.content` when provided, otherwise `''`
+   - `createdById: userId`
+   - `version: 1`
+   [S1][S9]
+4. In the same transaction, it calls `this.activityRecorder.record(tx, ...)` with:
+   - `workspaceId: room.workspaceId`
+   - `actorId: userId`
+   - `action: ActivityAction.DOCUMENT_CREATED`
+   - `entityType: ActivityEntityType.DOCUMENT`
+   - `entityId: createdDoc.id`
+   - metadata containing the document title and room ID
+   [S1][S9]
+5. It returns `createdDoc` from the transaction callback [S1][S9].
+
+Because both the document creation and `activityRecorder.record` receive the same transaction client `tx`, they are performed within the same `$transaction` call [S1][S9].
+
+After the transaction completes, the service publishes `publishDocumentCreated(document)` outside the transaction; publication failures are caught and logged as warnings rather than propagated [S1][S9]. The controller simply delegates to this service method [S3].","S1,S9,S3",,,,
+rtc-multi-1,RealTimeCollab,multi_hop,standard,completed,"Trace how a WebSocket client is authenticated, registered in presence, and how dead servers trigger presence:left notifications.",4,afterInit authenticates via SocketAuthService.authenticateSocket and sets serverId/connectionId | handleConnection calls PresenceService.registerSocket | afterInit registers PresenceReaperService.setLeftCallback to emit 'presence:left' to workspace:<id> | PresenceReaperService runs periodic reaperInterval scans every 5000 ms,"## 1. WebSocket authentication
+
+The supplied evidence describes authentication at two levels:
+
+- HTTP endpoints use `JwtAuthGuard` to decode and validate a bearer token and attach `req.user`, followed by `WorkspaceMemberGuard` and `WorkspaceRolesGuard` for membership and role checks [S5].
+- For WebSockets, the architecture guide says RBAC is “verified programmatically during WebSocket channel subscription,” and that “WebSocket subscriptions similarly check membership in Redis/PostgreSQL before admitting sockets to rooms” [S5]. Presence queries such as `presence:list` are also described as available to an “authenticated workspace member” [S1].
+
+However, the supplied evidence does **not** show the exact WebSocket handshake authentication implementation—such as where the token is read, how it is validated during connection, or how the authenticated user is attached to the socket before `registerSocket` is called. I don’t have enough repository evidence to answer that part confidently.
+
+## 2. Registration in presence
+
+The supplied evidence shows presence registration occurring at both server and socket levels.
+
+### Server registration
+
+- On startup, a backend instance registers its `serverId` in `presence:servers` and periodically refreshes its heartbeat key with a 10-second TTL [S3].
+- Tests invoke `reaperService.onModuleInit()` and use the resulting `serverId` when registering sockets [S2][S4].
+
+### Socket registration
+
+- A socket is registered with `presenceService.registerSocket(connId, { userId, email }, serverId)` [S2][S4].
+- The connection ID is scoped by server, for example `${serverId}:socket-shutdown` [S2] or `${deadServerId}:sock-single` [S2][S4].
+- Workspace presence is then added with `presenceService.addWorkspacePresence(workspaceId, connId, { userId, email })` [S2][S4].
+
+The presence design tracks mappings such as:
+
+```text
+userSockets:       userId -> Set<socketId>
+socketUsers:       socketId -> { userId, email }
+socketWorkspaces:  socketId -> Set<workspaceId>
+workspaceUsers:    workspaceId -> Map<userId, Set<socketId>>
+userProfiles:      userId -> { userId, email, displayName }
+```
+
+This is described as in-memory in the Step 8 presence document [S1]. The multi-server material describes Redis-backed presence sets and reference counting [S3][S5].
+
+### Multi-socket semantics
+
+Presence is reference-counted so duplicate tabs do not produce duplicate events:
+
+- The first socket joining a workspace transitions the user to present and emits `presence:joined` to `workspace:<workspaceId>` [S1].
+- Additional sockets do not emit another `presence:joined` [S1].
+- Closing one tab while another socket remains does not emit `presence:left` [S1].
+- `presence:left` is emitted only when the user’s final socket leaves or disconnects [S1].
+
+In the Redis multi-server design, the atomic join script adds the `userId` to the workspace Set only on transition from zero to one, and leave uses `SREM`; a remaining count greater than zero means the user is still connected via other sockets [S3][S5].
+
+## 3. Dead-server detection and `presence:left`
+
+The dead-server path is described in the Redis and multi-server document [S3]:
+
+1. Each running backend periodically refreshes its heartbeat key.
+2. Every five seconds, running servers scan `presence:servers`.
+3. For each server ID, the reaper checks whether `presence:server:${id}:heartbeat` exists.
+4. If the heartbeat is missing, the server is considered dead [S3].
+5. To avoid concurrent reapers acting on the same dead server, a survivor tries to acquire a distributed lock using `SET ... NX PX 10000` [S3].
+6. If the lock is acquired, the reaper reads `presence:server:${deadServerId}:sockets` and iterates the ghost sockets [S3].
+7. For each ghost socket, it executes the atomic leave operation against all workspaces that socket had joined [S3].
+8. If the leave operation reports that this was the user’s final connection cluster-wide, the reaper emits `presence:left` via Socket.IO cross-server broadcast [S3].
+
+The leave script’s idempotency is important:
+
+- If `SREM` returns `0`, the connection was already removed, so the script returns `{0, 0}` and no duplicate `presence:left` is produced [S3].
+- If `SREM` returns `1`, the connection is removed; if other sockets remain, it returns `{1, 0}` and no `presence:left` is emitted [S3].
+- If no sockets remain, it removes the user from the workspace user set and returns `{1, 1}`, indicating the final global connection [S3].
+
+Tests corroborate this behavior:
+
+- Reaping a dead server with a single ghost socket produces one `presence:left`; a second reaper run produces no additional event [S2].
+- If the same user also has a live socket on another server, reaping the dead server produces no `presence:left`, and the user remains present with one socket [S4].
+- Graceful shutdown removes the server registration, heartbeat, and local socket presence [S2][S3].
+
+Thus, dead servers trigger `presence:left` only when reaping the dead server removes a user’s final remaining socket across all workspaces and servers [S3][S4].","S5,S1,S3,S2,S4",,,,
+rtc-multi-1,RealTimeCollab,multi_hop,agent,completed,"Trace how a WebSocket client is authenticated, registered in presence, and how dead servers trigger presence:left notifications.",4,afterInit authenticates via SocketAuthService.authenticateSocket and sets serverId/connectionId | handleConnection calls PresenceService.registerSocket | afterInit registers PresenceReaperService.setLeftCallback to emit 'presence:left' to workspace:<id> | PresenceReaperService runs periodic reaperInterval scans every 5000 ms,"## 1. WebSocket authentication
+
+Authentication is installed as Socket.IO connection middleware in `RealtimeGateway.afterInit` [S9][S11]:
+
+1. The middleware calls `this.socketAuthService.authenticateSocket(socket)` [S9][S11].
+2. On success it stores:
+   - `socket.data.user = user`
+   - `socket.data.serverId = this.presenceReaperService.getServerId()`
+   - `socket.data.connectionId = \`${serverId}:${socket.id}\``  
+   [S9][S11]
+3. On failure, an `HttpException` message is passed to `next(new Error(error.message))`; any other error becomes `new Error('Authentication required')`, rejecting the connection [S9][S11].
+
+The supplied evidence shows only that authentication is delegated to `SocketAuthService.authenticateSocket`; the credential/token validation logic inside that service is not provided.
+
+## 2. Presence registration
+
+Once the socket connects, `handleConnection` verifies that `socket.data.user`, `connectionId`, and `serverId` are present; otherwise it disconnects the socket [S11]. It then calls:
+
+```ts
+this.presenceService.registerSocket(
+  socket.data.connectionId,
+  socket.data.user,
+  socket.data.serverId,
+);
+```
+
+[S11]
+
+`registerSocket` performs connection-level presence registration in Redis [S3]:
+
+- Writes the socket hash at `presence:socket:<connectionId>` with `userId` and `serverId`.
+- Adds the connection ID to `presence:server:<serverId>:sockets`.
+
+This is separate from joining a workspace. Workspace presence is added when the client sends `workspace:join`: the gateway validates the payload, verifies workspace membership through `workspaceAccess.ensureWorkspaceMember`, joins the Socket.IO room `workspace:<workspaceId>`, and calls `presenceService.addWorkspacePresence` [S12].
+
+If `addWorkspacePresence` reports `isFirstInWorkspace`, the gateway emits `presence:joined` to the workspace room with the safe user object [S12]. The documentation describes the same semantics: first socket/join emits `presence:joined`; additional sockets do not duplicate it; closing one of several sockets does not emit `presence:left`; closing the final socket does [S1]. End-to-end tests exercise these multi-socket behaviors, including no duplicate `presence:joined`, no `presence:left` after disconnecting one of two sockets, and `presence:left` after the final socket disconnects [S5]. Cross-server tests similarly check one presence entry when a user has tabs on two backends and that closing one tab preserves presence [S8].
+
+Presence snapshots are fetched via `presence:list` [S1]. The Redis-backed implementation projects only `id`, `email`, and `displayName` from PostgreSQL and omits sensitive fields such as `passwordHash` [S2].
+
+## 3. Dead servers and `presence:left`
+
+The dead-server path is implemented by `PresenceReaperService`:
+
+1. Backend instances register their `serverId` in `presence:servers` and refresh a heartbeat key with a 10-second TTL [S2]. Tests verify the heartbeat TTL is at most 10 seconds and that a server with an active heartbeat is not reaped [S7].
+2. `reapDeadServers` scans `presence:servers`, skips its own server ID, and checks whether each other server’s `presence:server:<id>:heartbeat` still exists [S10].
+3. If the heartbeat is missing, the reaper attempts to acquire a distributed lock with `SET ... NX PX 10000`; if another reaper already holds it, it skips that server [S10][S2].
+4. Under the lock, the reaper reads `presence:server:<deadServerId>:sockets`. For each ghost connection it reads:
+   - the socket hash (`presence:socket:<connId>`) to obtain `userId`
+   - the socket’s joined workspaces (`presence:socket:<connId>:workspaces`)  
+   [S10]
+5. For each joined workspace, it calls `presenceService.executeLeaveScript(workspaceId, connId, userId)`. If that returns `isLast`, the reaper records the leave and invokes `leftCallback(workspaceId, userId)` [S10].
+6. The reaper then deletes the dead socket keys, deletes the dead server’s socket set, and removes the dead server from `presence:servers` [S10].
+
+The leave script is designed so that a duplicate removal returns `{0, 0}` and cannot produce duplicate `presence:left` broadcasts; only removal of the final connection returns `isLastGlobal = 1` [S2].
+
+The `leftCallback` is wired in `RealtimeGateway.afterInit` to emit `presence:left` to the affected workspace room [S9][S11]:
+
+```ts
+this.server?.to(`workspace:${workspaceId}`).emit('presence:left', {
+  workspaceId,
+  userId,
+});
+```
+
+The documentation describes this as a Socket.IO cross-server broadcast [S2].
+
+### Important multi-socket safeguard
+
+The reaper only emits `presence:left` when `executeLeaveScript` says the removed socket was the user’s final connection cluster-wide [S2][S10]. Tests confirm that if the same user still has a socket on another live backend, reaping the dead server produces no `presence:left` and the user remains present [S4]. They also verify that a first reaper run emits one leave event and a second run is idempotent with no new event [S6]. A graceful shutdown instead cleans the server registration, heartbeat, and local sockets, and removes the user’s presence [S6]; the documentation states that graceful shutdown performs atomic leaves and emits `presence:left` if a user loses their last socket [S2].
+
+## End-to-end trace
+
+- **Authentication:** socket connects → middleware calls `authenticateSocket` → identity, `serverId`, and `connectionId` stored on `socket.data` [S9][S11].
+- **Connection presence:** `handleConnection` → `registerSocket` writes the socket hash and adds it to the server’s socket set [S3][S11].
+- **Workspace presence:** `workspace:join` → membership check → join room → `addWorkspacePresence` → emit `presence:joined` only if first [S12].
+- **Normal disconnect/final leave:** `handleDisconnect` calls `removeSocket`; returned `leftWorkspaces` emit `presence:left` [S11]. Explicit `workspace:leave` calls `removeWorkspacePresence` and emits only when `isLastInWorkspace` [S12].
+- **Dead server:** heartbeat expires → reaper detects missing heartbeat → acquires lease → removes each ghost socket via the leave script → emits `presence:left` only when the user has no remaining sockets anywhere [S2][S10].","S9,S11,S3,S12,S1,S5,S8,S2,S7,S10,S4,S6",,,,
+rtc-multi-1,RealTimeCollab,multi_hop,agent_verified,partial_verification,"Trace how a WebSocket client is authenticated, registered in presence, and how dead servers trigger presence:left notifications.",4,afterInit authenticates via SocketAuthService.authenticateSocket and sets serverId/connectionId | handleConnection calls PresenceService.registerSocket | afterInit registers PresenceReaperService.setLeftCallback to emit 'presence:left' to workspace:<id> | PresenceReaperService runs periodic reaperInterval scans every 5000 ms,"**Authentication**
+
+- `RealtimeGateway.afterInit` installs a Socket.IO middleware with `server.use(async (socket, next) => {...})` [S5].
+- That middleware calls `this.socketAuthService.authenticateSocket(socket)` [S5].
+- On success, it stores the authenticated user at `socket.data.user`, the server ID from `this.presenceReaperService.getServerId()` at `socket.data.serverId`, and `${socket.data.serverId}:${socket.id}` at `socket.data.connectionId`, then calls `next()` [S5].
+- On failure, an `HttpException` is passed as `next(new Error(error.message))`; any other authentication error becomes `next(new Error('Authentication required'))` [S5].
+
+**Presence registration**
+
+- `PresenceService.registerSocket(connectionId, user, serverId)` writes a Redis hash at `presence:socket:<connectionId>` with `userId` and `serverId` fields [S4].
+- It also adds `connectionId` to the Redis set `presence:server:<serverId>:sockets` [S4].
+- Tests use socket registration together with `addWorkspacePresence(workspaceId, connectionId, user)` for workspace-level presence [S7, S2, S1].
+- Workspace membership is tested through `workspace:join` and `presence:list` [S3, S6].
+- Repeated workspace joins are idempotent [S3, S6].
+- A user with multiple sockets remains present while any socket remains [S3, S6].
+
+**Dead-server reaping and `presence:left`**
+
+- `PresenceReaperService.reapDeadServers()` reads all server IDs from `presence:servers` and skips its own `serverId` [S8].
+- For each other server, it checks the heartbeat key `presence:server:<serverId>:heartbeat`; if the key does not exist, it considers the server dead [S8].
+- It tries to acquire `presence:reaper:lock:<serverId>` using `NX` and `PX 10000`; if another server holds the lock, it skips that server [S8].
+- For a dead server, it reads socket IDs from `presence:server:<serverId>:sockets` [S8].
+- For each dead-server socket, it reads `userId` from `presence:socket:<connectionId>` and joined workspaces from `presence:socket:<connectionId>:workspaces` [S8].
+- For each joined workspace, it calls `presenceService.executeLeaveScript(workspaceId, connectionId, userId)` [S8].
+- If `executeLeaveScript` reports `isLast`, the reaper records a left event and invokes `this.leftCallback(workspaceId, userId)` [S8].
+- It deletes the dead socket’s workspace set and socket hash, deletes the dead server’s socket set, removes the server from `presence:servers`, and releases the reaper lock in a `finally` block [S8].
+- The gateway wires `leftCallback` in `afterInit`; that callback emits `presence:left` to room `workspace:<workspaceId>` with payload `{ workspaceId, userId }` [S5].
+- The visible dead-server chain is: heartbeat missing → `reapDeadServers` → `executeLeaveScript` → `isLast` → `leftCallback` → gateway emits `presence:left` [S8, S5].
+
+**Verified test behavior**
+
+- A dead server with a missing or expired heartbeat is reaped, its registry entry is removed, and its socket presence is removed [S7].
+- The left callback is invoked for a dead server’s user when no surviving socket exists [S7].
+- If the same user still has a socket on a live server, reaping the dead server produces no `presence:left`, and the user remains present with socket count `1` [S2].
+- Re-running the reaper is idempotent and does not produce duplicate left events [S2, S1].
+- Graceful shutdown removes the server from the presence registry and removes its heartbeat [S1].","S5,S4,S8,S7,S2,S1",,,,
+rtc-multi-2,RealTimeCollab,multi_hop,standard,completed,"When creating a document in a room, what access check, database transaction, activity log, and realtime broadcast steps occur?",3,Checks access via workspaceAccess.ensureRoomAccessById | Creates document and ActivityLog inside prisma.$transaction via ActivityRecorderService.record | Publishes document creation via realtimePublisher.publishDocumentCreated inside try/catch,"## Creating a document in a room — the steps in evidence
+
+### 1. Request entry and access check
+The request path is `POST /rooms/:id/documents`, and the success response shape is a document object with `id`, `roomId`, `title`, `content`, `version: 1`, `createdAt`, `updatedAt` [S3].
+
+HTTP endpoints are protected by a layered guard chain [S2]:
+1. **`JwtAuthGuard`** — decodes/validates the bearer token and attaches `req.user` to the execution context [S2].
+2. **`WorkspaceMemberGuard`** — queries PostgreSQL to verify the user is a registered member of the requested workspace [S2].
+3. **`WorkspaceRolesGuard`** (driven by `@Roles(...)`) — verifies the user's role satisfies the required tier (`OWNER`, `ADMIN`, or `MEMBER`) [S2].
+
+A role mismatch yields an immediate HTTP 403 Forbidden [S2], and the realtime spec states that on 400/401/403/404/409 no event is emitted to any socket room [S5].
+
+**Caveat:** the supplied evidence does *not* state which role tier is required specifically for creating a document. The only document role rule quoted is that `DELETE /documents/:id` requires `OWNER` or `ADMIN` [S3], and the quoted example of `@Roles(WorkspaceRole.OWNER, WorkspaceRole.ADMIN)` is on room create/delete, not document create [S2].
+
+### 2. Database transaction
+Every domain mutation is wrapped in a PostgreSQL transaction (`this.prisma.$transaction(async (tx) => { ... })`), so the domain change and the `ActivityLog` entry commit together atomically [S1]. Per the guide: `prisma.$transaction(async (tx) => { ... tx.document.update(...); tx.activityLog.create(...); })` — if the write fails, the whole transaction rolls back, leaving ""zero orphaned or false activity records"" [S2].
+
+Failure semantics:
+- If the activity-log insert (or the domain insert) fails, PostgreSQL rolls back everything, the service rethrows (500/409/400), and no Socket.IO events are emitted [S1].
+- The transaction is the sole write path; WebSocket clients never issue writes [S5].
+
+### 3. Activity log
+- The audit row is inserted **inside the same transaction** as the document insert [S1, S2].
+- Document audit metadata is strictly minimal and non-sensitive: `{ title, roomId, version?, changedFields? }`; zero credentials are permitted [S1].
+- The `workspaceId` FK cascades (deleting a workspace removes its audit log), `actorId` is `onDelete: Restrict` (a user referenced by activity records cannot be deleted), and history must survive deletion of the document itself rather than being FK-cascaded away [S1].
+
+**Caveat:** the supplied evidence names `DOCUMENT_UPDATED` explicitly [S1, S2, S3] but does not quote the exact action constant used for document *creation*, so I can't confirm the literal value (e.g. a ""DOCUMENT_CREATED"" string) from this evidence.
+
+### 4. Realtime broadcast
+Broadcasting happens **strictly after the database commit** — the pipeline is REST mutation → PostgreSQL commit → Socket.IO broadcast, with events emitted only on successful commit [S5, S1].
+- The post-commit call is made through `RealtimePublisherService`, e.g. `publishRoomCreated(room)` → `emit('room:created', room)` in the room flow [S1].
+- Document-scoped events are dispatched to both the parent room and the document channel using chained room operators, so a socket subscribed to both receives the packet exactly once [S5]:
+  ```typescript
+  this.server
+    .to(`room:${document.roomId}`)
+    .to(`document:${document.id}`)
+    .emit('document:updated', payload);
+  ```
+- **Fault isolation:** publisher errors are caught in a try/catch and logged via `Logger.warn`; they never roll back or fail the committed transaction, and the originating client still gets its 200/201 [S1, S2, S4, S5]. Other clients converge later via REST reads or a `sync:workspace` snapshot resync [S2, S4].
+
+**Caveat:** the provided event catalog excerpt in [S5] is cut off after the *room* events (it ends mid-`RoomDto`), so the exact document-creation event name and its payload shape are not confirmed by this evidence. The only document event named here is `document:updated` [S3, S5].
+
+### Summary of the happy path
+Guard chain (JWT → workspace membership → role tier) [S2] → `prisma.$transaction` inserting the document and its `ActivityLog` row together [S1] → COMMIT → `RealtimePublisherService` emits the event to the room/document channels post-commit [S5] → HTTP 201 with the document [S3]; any post-commit publishing failure is swallowed as a warning [S1, S4].","S3,S2,S5,S1",,,,
+rtc-multi-2,RealTimeCollab,multi_hop,agent,completed,"When creating a document in a room, what access check, database transaction, activity log, and realtime broadcast steps occur?",3,Checks access via workspaceAccess.ensureRoomAccessById | Creates document and ActivityLog inside prisma.$transaction via ActivityRecorderService.record | Publishes document creation via realtimePublisher.publishDocumentCreated inside try/catch,"## Document creation flow (`DocumentsService.create`) — [S3]
+
+**1. Access check (before any writes)**
+- `await this.workspaceAccess.ensureRoomAccessById(roomId, userId)` is called first and returns `{ room }` [S3].
+- The resolved `room.workspaceId` is later used as the activity log's `workspaceId` [S3].
+- The repository evidence only shows this call site; the internal rules of `ensureRoomAccessById` (what it checks/throws) are not shown, so I can't state them. In the document case, this is the sole access step before the transaction [S3].
+
+**2. Database transaction**
+Everything below runs inside a single `this.prisma.$transaction(async (tx) => { ... })` [S3]:
+
+- **Document insert** — `tx.document.create` with:
+  - `roomId`
+  - `title: dto.title.trim()`
+  - `content: dto.content !== undefined ? dto.content : ''`
+  - `createdById: userId`
+  - `version: 1` [S3]
+
+- **Activity log insert (same transaction)** — `this.activityRecorder.record(tx, { ... })` with:
+  - `workspaceId: room.workspaceId`
+  - `actorId: userId`
+  - `action: ActivityAction.DOCUMENT_CREATED`
+  - `entityType: ActivityEntityType.DOCUMENT`
+  - `entityId: createdDoc.id`
+  - `metadata: { title: createdDoc.title, roomId: createdDoc.roomId }` [S3]
+
+  `ActivityRecorderService.record` executes `tx.activityLog.create` on the passed transaction client, writing `workspaceId`, `actorId`, `action`, `entityType`, `entityId`, and `metadata` (defaulting to `Prisma.JsonNull` if absent) [S5]. The `ActivityLog` table stores exactly those columns plus `id`/`createdAt`, with FKs `workspaceId → Workspace` (ON DELETE CASCADE) and `actorId → User` (ON DELETE RESTRICT) [S9].
+
+- The transaction returns `createdDoc` [S3], which becomes the method result.
+
+Because the activity write uses the same `tx` client [S3][S5], an activity failure aborts the whole transaction; test evidence for the sibling update path confirms that when `ActivityRecorder` throws, the domain write is rolled back, version does not increment, no activity row exists, and the broadcast is suppressed [S1]. Unit-level evidence shows the same rollback/no-publish expectation for document update when activity recording fails or the document is concurrently deleted [S8]. The e2e suite also drives document creation through `POST /rooms/${roomId}/documents` with `{ title, content }`, expecting 201 and `version: 1` [S2].
+
+**3. Realtime broadcast (after commit, non-fatal)**
+- After the transaction resolves, `this.realtimePublisher.publishDocumentCreated(document)` is invoked [S3].
+- It is wrapped in `try { ... } catch (pubErr)`, and on failure only a warning is logged: `Failed to publish document:created for doc ${document.id}`; the method then still returns `document` [S3]. So a broadcast failure does not undo the committed document or its activity log.
+- `RealtimePublisherService` and `ActivityRecorderService` are injected into `DocumentsService` along with `PrismaService` and `WorkspaceAccessService` [S7].
+- The same access → transaction (entity create + activity record) → guarded publish pattern is used for room creation [S4] and comment creation [S6]; an e2e test verifies that a publisher exception after commit still leaves the committed entity and activity log intact and the request succeeds [S1].
+
+**Summary order for document creation:** room access check → single transaction containing `document.create` and `activityLog.create` (`DOCUMENT_CREATED`, `DOCUMENT` entity) → post-commit `publishDocumentCreated`, with publish errors caught and warn-logged only [S3][S5][S7].","S3,S5,S9,S1,S8,S2,S7,S4,S6",,,,
+rtc-multi-2,RealTimeCollab,multi_hop,agent_verified,verification_failed,"When creating a document in a room, what access check, database transaction, activity log, and realtime broadcast steps occur?",3,Checks access via workspaceAccess.ensureRoomAccessById | Creates document and ActivityLog inside prisma.$transaction via ActivityRecorderService.record | Publishes document creation via realtimePublisher.publishDocumentCreated inside try/catch,"## Document creation flow (`POST /rooms/:roomId/documents`)
+
+**1. Access check (before any DB write)**
+
+`DocumentsService.create` first calls `this.workspaceAccess.ensureRoomAccessById(roomId, userId)`, which returns a `room` object (its `roomId` scope and `room.workspaceId` are the inputs used later). Only after that call succeeds does the method enter the transaction [S4]. The call destructures `{ room }` from the result, and `room.workspaceId` is subsequently recorded on the activity entry [S4].
+
+Caveat: the supplied evidence shows *that* `ensureRoomAccessById` is invoked and that it resolves the room, but the internal logic of that helper (e.g., exact membership/role query) is not included in the evidence. The docs describe access control generally as layered guards (`JwtAuthGuard`, `WorkspaceMemberGuard`, `WorkspaceRolesGuard`) applied on HTTP endpoints [S5]; the endpoint itself is documented as `POST /rooms/:id/documents` returning `201 Created` [S7].
+
+**2. Database transaction**
+
+The document insert and the activity log insert run inside a single interactive Prisma transaction, `this.prisma.$transaction(async (tx) => { ... })` [S4]:
+
+- `tx.document.create({ data: { roomId, title: dto.title.trim(), content: dto.content !== undefined ? dto.content : '', createdById: userId, version: 1 } })` — note the title is trimmed, `content` defaults to an empty string when omitted, `version` starts at 1, and `createdById` is the acting user [S4].
+- `this.activityRecorder.record(tx, { ... })` — written with the same `tx` client [S4].
+
+Because both statements share the transaction client, the domain insert and the `ActivityLog` row commit together atomically; if either fails, PostgreSQL rolls back the whole transaction and no realtime event is emitted [S1]. (The e2e suite verifies this rollback/suppression pattern for mutations, including document updates where the recorder throws — domain row unchanged, no activity row, no broadcast [S2][S3].) A document created as setup in that suite is asserted to return `201` with `version` 1 [S3].
+
+**3. Activity log entry**
+
+`ActivityRecorderService.record(tx, params)` simply performs `tx.activityLog.create({ data: { workspaceId, actorId, action, entityType, entityId, metadata: params.metadata ?? Prisma.JsonNull } })` on the supplied transaction client [S9]. For document creation the parameters are [S4]:
+
+- `workspaceId`: `room.workspaceId`
+- `actorId`: `userId`
+- `action`: `ActivityAction.DOCUMENT_CREATED`
+- `entityType`: `ActivityEntityType.DOCUMENT`
+- `entityId`: `createdDoc.id`
+- `metadata`: `{ title: createdDoc.title, roomId: createdDoc.roomId }`
+
+That metadata shape matches the documented safe-metadata policy for documents (`{ title, roomId, version?, changedFields? }`), which is defined as minimal, non-sensitive context [S1][S8]. `entityId` is a plain non-foreign-key string so the audit row survives later deletion of the document [S8].
+
+**4. Realtime broadcast (post-commit)**
+
+Only after the transaction resolves does the service call `this.realtimePublisher.publishDocumentCreated(document)`, and that call is wrapped in a `try/catch` that logs via `this.logger.warn('Failed to publish document:created for doc <id>', pubErr)` and then still returns the created document [S4].
+
+This mirrors the documented failure semantics: Socket.IO broadcasts occur strictly after commit, and a publisher error is treated as non-fatal — the committed document and its audit row remain, and the HTTP response still succeeds [S1][S5]. Conversely, if the activity insert fails inside the transaction, the document creation is rolled back and no broadcast occurs [S1].
+
+**Ordered summary**
+
+1. `ensureRoomAccessById(roomId, userId)` → resolves `room` (access check) [S4].
+2. `$transaction`: `tx.document.create(...)` with `version: 1` [S4].
+3. Same transaction: `activityRecorder.record(tx, DOCUMENT_CREATED, DOCUMENT, createdDoc.id, { title, roomId })` → `tx.activityLog.create(...)` [S4][S9].
+4. Commit; then `publishDocumentCreated(document)` outside the transaction, with errors only warned/logged [S4][S1].
+5. Return the document (HTTP `201 Created` per the API reference) [S7][S3].","S4,S5,S7,S1,S2,S3,S9,S8",,,,
+rel-local-1,Reloop,local,standard,completed,How does OriginGuard validate incoming HTTP Origin headers?,3,Reads request.headers.origin and frontendUrl from ConfigService (default http://localhost:3100) | Throws ForbiddenException if origin is present and does not match frontendUrl | Returns true when origin is absent or matches,"`OriginGuard.canActivate` reads `request.headers.origin` and the configured `frontendUrl` (falling back to `http://localhost:3100`) [S1]. If an `Origin` header is present, it requires exact string equality with `frontendUrl`; otherwise it throws `ForbiddenException(""Cross-origin request rejected: ..."")` [S1]. If no `Origin` header is present, validation passes, and the method returns `true` [S1].
+
+The guard receives `ConfigService` via its constructor [S3] and is applied to the `logout` and `logout-all` endpoints [S4][S5].","S1,S3,S4,S5",,,,
+rel-local-1,Reloop,local,agent,completed,How does OriginGuard validate incoming HTTP Origin headers?,3,Reads request.headers.origin and frontendUrl from ConfigService (default http://localhost:3100) | Throws ForbiddenException if origin is present and does not match frontendUrl | Returns true when origin is absent or matches,"## How `OriginGuard` validates `Origin`
+
+**Overall shape.** `OriginGuard` is a NestJS `CanActivate` guard in `apps/api/src/auth/guards/origin.guard.ts` that receives `ConfigService` via its constructor [S6][S2].
+
+**The check in `canActivate`** [S1]:
+
+1. It pulls the request off the HTTP context and reads `request.headers.origin` [S1].
+2. It resolves the expected value from config: `this.configService.get<string>('frontendUrl')`, falling back to the literal `'http://localhost:3100'` if unset [S1].
+3. **If an `Origin` header is present**, it performs a strict, direct string equality comparison (`origin !== frontendUrl`) and throws `ForbiddenException(""Cross-origin request rejected: ${origin}"")` when they differ [S1].
+4. **If no `Origin` header is present**, the conditional is skipped and the guard returns `true` — i.e. a request without an `Origin` header is allowed through [S1].
+
+For a matching or absent origin, it simply returns `true` [S1].
+
+## Notable properties of the validation
+
+- **Exact string match, no normalization.** There's no URL parsing, case-folding, port/whitespace handling, or trailing-slash tolerance in the code shown — it's a raw `!==` comparison [S1].
+- **Single allowed origin.** Only one `frontendUrl` value is compared against; no list/array of allowed origins is consulted [S1].
+- **Not gated on environment, despite the test naming.** The test suite mocks `nodeEnv` as `'production'` and names a case ""should reject mismatched origin in production"" [S5][S7], but the guard implementation visible in the file never reads `nodeEnv` — rejection of a mismatched origin happens whenever `Origin` is present [S1]. (The full guard body appears to be covered by the supplied spans [S6][S1][S8], so this is a direct observation rather than an absence-of-evidence claim.)
+- **Non-`POST`/non-browser traffic implication (inference):** since requests lacking `Origin` pass, enforcement applies only to requests that actually send the header [S1].
+
+## Where it's applied
+
+The guard is attached with `@UseGuards(OriginGuard)` to these controller routes in `apps/api/src/auth/auth.controller.ts`:
+
+- `POST register` [S10]
+- `POST login` [S9]
+- `POST logout` [S3]
+- `POST logout-all`, alongside `JwtAuthGuard` [S4]
+
+## Behavior confirmed by tests
+
+The spec file sets up `configService.get` to return `'http://localhost:3100'` for `frontendUrl` and constructs `new OriginGuard(configService)` [S5]. It asserts:
+
+- A matching origin (`http://localhost:3100`) yields `true` [S7].
+- A mismatched origin (`http://malicious-site.com`) throws `ForbiddenException` [S7].
+
+(The specs pass a string into a `createMockContext(...)` helper whose implementation isn't included in the evidence; that it represents the request's origin header is a reasonable inference from the argument values and the guard's logic [S5][S7].)","S6,S2,S1,S5,S7,S8,S10,S9,S3,S4",,,,
+rel-local-1,Reloop,local,agent_verified,completed,How does OriginGuard validate incoming HTTP Origin headers?,3,Reads request.headers.origin and frontendUrl from ConfigService (default http://localhost:3100) | Throws ForbiddenException if origin is present and does not match frontendUrl | Returns true when origin is absent or matches,"`OriginGuard` performs a simple strict-equality check on the incoming `Origin` header:
+
+- It reads the header via `request.headers.origin` [S2][S3].
+- It resolves the expected origin from `ConfigService` under the key `'frontendUrl'`, falling back to `'http://localhost:3100'` if that value is falsy [S2][S3].
+- **If an `Origin` header is present**, it requires `origin === frontendUrl`; any mismatch throws `ForbiddenException` with the message `Cross-origin request rejected: ${origin}` [S2][S3].
+- **If no `Origin` header is present**, it skips the comparison and returns `true` [S2][S3].
+
+The unit tests reflect this behavior: an origin matching `http://localhost:3100` is allowed, while `http://malicious-site.com` is rejected with `ForbiddenException` [S4]. The test config mock also supplies a `nodeEnv` value, but the guard implementation itself does not read `nodeEnv` [S2][S5].","S2,S3,S4,S5",,,,
+rel-local-2,Reloop,local,standard,completed,How does RolesGuard enforce role-based access control on route handlers?,3,Uses Reflector.getAllAndOverride with ROLES_KEY | Allows request if no requiredRoles are configured | Throws ForbiddenException if user/role is missing or role not in requiredRoles,"`RolesGuard` enforces RBAC by reading required roles from route metadata and comparing them with the authenticated user’s role.
+
+- It retrieves role metadata using `Reflector.getAllAndOverride` with `ROLES_KEY`, checking both the route handler and the controller class [S3][S4].
+- If no roles are required—or the required list is empty—it allows the request by returning `true` [S3][S2].
+- Otherwise, it reads `request.user` and expects an `AuthenticatedUser` with a `role` field. If the user or role is missing, it throws `ForbiddenException` [S3].
+- It then checks whether the user’s role is included in the required roles. If not, it throws `ForbiddenException`; if it matches, it returns `true` [S3].
+- Tests confirm this behavior: an `OWNER` is allowed when `['OWNER', 'ADMIN']` is required, while `VIEWER` and `OPERATOR` are forbidden [S2].
+
+On protected routes, it is combined with authentication: for example, the integrations controller uses `@UseGuards(JwtAuthGuard, RolesGuard)` together with `@Roles(...)` [S5]. The security documentation describes this as “dual-gate” enforcement combining `JwtAuthGuard` and `RolesGuard` [S1]. Thus, `RolesGuard` itself performs the role check, while relying on the request already containing authenticated user information [S3][S5].","S3,S4,S2,S5,S1",,,,
+rel-local-2,Reloop,local,agent,completed,How does RolesGuard enforce role-based access control on route handlers?,3,Uses Reflector.getAllAndOverride with ROLES_KEY | Allows request if no requiredRoles are configured | Throws ForbiddenException if user/role is missing or role not in requiredRoles,"## How `RolesGuard` enforces role-based access control
+
+`RolesGuard` is an `@Injectable()` NestJS guard implementing `CanActivate` [S3]. Its enforcement happens entirely inside `canActivate(context)` [S2][S3].
+
+**Step 1 — Retrieve required roles from metadata.**
+It injects `Reflector` via the constructor [S1][S3] and calls:
+
+```
+this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+  context.getHandler(),
+  context.getClass(),
+])
+```
+
+This reads role metadata keyed by `ROLES_KEY` (imported from `../decorators/roles.decorator` [S3]) from both the route handler and the controller class, with the handler taking precedence via `getAllAndOverride` [S2][S3].
+
+**Step 2 — Fail open when no roles are declared.**
+If `requiredRoles` is missing or empty, the guard immediately returns `true`, allowing the request through [S2][S3]. So the guard only restricts endpoints that carry role metadata.
+
+**Step 3 — Read the authenticated user from the request.**
+It switches to the HTTP context and takes `request.user` cast as `AuthenticatedUser` [S2][S3].
+
+**Step 4 — Deny if role context is missing.**
+If `user` or `user.role` is absent, it throws `ForbiddenException('User context missing role information')` [S2][S3]. This means the guard does not extract or parse credentials itself — it depends on `request.user` already being populated by something upstream.
+
+**Step 5 — Check membership and deny on mismatch.**
+It computes `requiredRoles.includes(user.role)` and, if false, throws `ForbiddenException` with a message naming the user's role [S2][S3]. Otherwise it returns `true` [S2][S3].
+
+### Summary of the decision flow
+
+| Condition | Outcome |
+|---|---|
+| No roles metadata / empty array | Allow (`true`) [S2][S3] |
+| `request.user` or `user.role` missing | `ForbiddenException` [S2][S3] |
+| `user.role` not in required roles | `ForbiddenException` [S2][S3] |
+| `user.role` in required roles | Allow (`true`) [S2][S3] |
+
+**Caveat from the evidence:** the provided sources show only the guard and its `ROLES_KEY`/`Role` imports. How `request.user` is populated, the decorator that sets `ROLES_KEY` metadata, and where `RolesGuard` is bound (e.g., globally or per-controller) are not shown in this evidence, so those details cannot be confirmed here.","S3,S2,S1",,,,
+rel-local-2,Reloop,local,agent_verified,completed,How does RolesGuard enforce role-based access control on route handlers?,3,Uses Reflector.getAllAndOverride with ROLES_KEY | Allows request if no requiredRoles are configured | Throws ForbiddenException if user/role is missing or role not in requiredRoles,"RolesGuard is a NestJS `CanActivate` guard [S2], and its `canActivate` method implements the role check [S1, S8].
+
+It reads required roles metadata from both the route handler and the controller class, with the route handler taking precedence through override semantics [S1, S8]. Based on the available evidence, `Reflector` and `ROLES_KEY` are imported from `../decorators/roles.decorator` [S2]; the metadata retrieval using handler and class targets is shown in [S1, S8].
+
+If no `@Roles` metadata is present or the required roles list is empty, RolesGuard returns `true` and allows access [S1]. Otherwise, it obtains the HTTP request through `context.switchToHttp().getRequest()` and casts `request.user` to `AuthenticatedUser` [S1]. If `request.user` or `request.user.role` is missing, it throws `ForbiddenException('User context missing role information')` [S1]. Based on the available evidence, when required roles are present and non-empty, access proceeds only if `requiredRoles.includes(user.role)` is true [S1]; the no-metadata or empty-list case returns `true` earlier [S1]. If the user’s role is not in the required roles, RolesGuard throws a `ForbiddenException` whose message includes the offending role [S1].
+
+Controllers declare permissions with `@Roles(...)` and attach the guard with `@UseGuards(...)` [S3, S5, S6, S7]. Examples include read endpoints using `@UseGuards(JwtAuthGuard, RolesGuard)` with `@Roles(Role.OWNER, Role.ADMIN, Role.OPERATOR, Role.VIEWER)` [S3, S5], the Shopify OAuth connect endpoint using `@UseGuards(JwtAuthGuard, RolesGuard)` with `@Roles(Role.OWNER, Role.ADMIN)` [S6], and `POST :id/reject` using `@UseGuards(RolesGuard)` with `@Roles('OWNER', 'ADMIN', 'OPERATOR')` [S7]. The controller examples list `RolesGuard` after `JwtAuthGuard` in the guard chain [S3, S5, S6]. The evidence is consistent with, but does not prove, that `JwtAuthGuard` is responsible for setting `request.user` [S3, S5, S6]. The unit test suite constructs `RolesGuard` with a `Reflector` instance, confirming the constructor dependency [S4].","S2,S1,S6,S7,S4",,,,
+rel-cross-1,Reloop,cross_file,standard,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"`JwtAuthGuard.canActivate` performs the following steps [S1]:
+
+1. **Extracts the bearer token**
+   - Reads `request.headers.authorization`.
+   - Rejects missing headers or headers not starting with `'Bearer '` with `UnauthorizedException('Missing or invalid Authorization header')`.
+   - Takes the token via `authHeader.substring(7)`.
+
+2. **Verifies the JWT signature/expiry**
+   - Reads `jwtAccessSecret` from `ConfigService`.
+   - Calls `jwtService.verifyAsync<JwtPayload>(token, { secret })`.
+   - Any verification failure becomes `UnauthorizedException('Invalid or expired access token')`.
+
+3. **Requires an access-token type**
+   - Checks `payload.type === 'access'`; otherwise throws `UnauthorizedException('Invalid token type')`.
+
+4. **Checks authoritative organization membership in the database**
+   - Does not trust the token for membership/role; it queries:
+     ```ts
+     prismaService.organizationMember.findUnique({
+       where: {
+         organizationId_userId: {
+           organizationId: payload.orgId,
+           userId: payload.sub,
+         },
+       },
+     })
+     ```
+   - If no membership row exists, it throws `UnauthorizedException('User is not an active member of this organization')`.
+   - The code shown only checks that the membership record exists; it does not inspect any separate “active” field [S1].
+
+5. **Builds the authenticated request context**
+   - Sets `request.user` to an `AuthenticatedUser` containing `userId: payload.sub`, `email: payload.email`, `organizationId: payload.orgId`, `sessionId: payload.sessionId`, and `role: membership.role` [S1]. Thus the organization role comes from the database membership row, not from the JWT payload.
+
+The guard is injectable and receives `JwtService`, `ConfigService`, and `PrismaService` through its constructor [S4][S5]. The auth module registers `JwtAuthGuard` and configures `JwtModule` with `jwtAccessSecret` and a default access-token TTL of `'15m'` [S2].
+
+The E2E evidence confirms the authoritative membership behavior: after creating a user and then deleting its `organizationMember` row, a request to `/auth/me` using the still-valid JWT is expected to return `401` [S3].","S1,S4,S5,S2,S3",,,,
+rel-cross-1,Reloop,cross_file,agent,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"## Token verification
+
+`JwtAuthGuard.canActivate` extracts the token from the `Authorization` header and verifies it with the injected `JwtService` [S2][S3]:
+
+1. Reads `request.headers.authorization`; if it is missing or does not start with `'Bearer '`, it throws `UnauthorizedException('Missing or invalid Authorization header')` [S2].
+2. Takes the token as `authHeader.substring(7)` (stripping `""Bearer ""`) and resolves the signing secret via `this.configService.get<string>('jwtAccessSecret')` [S2].
+3. Calls `this.jwtService.verifyAsync<JwtPayload>(token, { secret })` inside a `try/catch`; any verification failure (including expiry) results in `UnauthorizedException('Invalid or expired access token')` [S2].
+4. After verification, it checks `payload.type !== 'access'` and rejects otherwise with `UnauthorizedException('Invalid token type')` — so only tokens marked as access tokens are accepted [S2].
+
+## Authoritative organization membership check
+
+Rather than trusting claims in the token, the guard always queries the database [S2][S3]:
+
+- It calls `this.prismaService.organizationMember.findUnique` with the composite key `organizationId_userId: { organizationId: payload.orgId, userId: payload.sub }` [S2].
+- If no membership record is found, it throws `UnauthorizedException('User is not an active member of this organization')` [S2].
+- The code comment explicitly states the intent: `// Always query authoritative database state for organization membership` [S2][S3].
+
+## Building the authenticated user
+
+On success, the guard constructs an `AuthenticatedUser` with `userId: payload.sub`, `email: payload.email`, `organizationId: payload.orgId`, `sessionId: payload.sessionId`, and — notably — `role: membership.role`, taking the role from the database membership record rather than from the token [S2]. That object is assigned to `request.user`, and `canActivate` returns `true` [S2].
+
+The guard depends on `JwtService`, `ConfigService`, and `PrismaService`, all injected through its constructor [S1][S3].","S2,S3,S1",,,,
+rel-cross-1,Reloop,cross_file,agent_verified,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"`JwtAuthGuard` is a NestJS `CanActivate` implementation whose constructor is injected with `JwtService`, `ConfigService`, and `PrismaService` [S1, S3].
+
+### Access-token verification
+- In `canActivate`, the guard reads `request.headers.authorization` [S2, S3].
+- If the authorization header is missing or does not start with `'Bearer '`, it throws `UnauthorizedException('Missing or invalid Authorization header')` [S2, S3].
+- The token is extracted as `authHeader.substring(7)` [S2].
+- The signing secret is obtained from `ConfigService` under the key `jwtAccessSecret` [S2, S3].
+- The guard calls `jwtService.verifyAsync<JwtPayload>(token, { secret })` [S2, S3]. The code passes `{ secret }` explicitly; whether the configured secret could be undefined is not addressed in the supplied evidence [S2].
+- Any error thrown by `jwtService.verifyAsync` is caught and converted to `UnauthorizedException('Invalid or expired access token')` [S2, S3]. The catch block discards the original verification error’s detail [S2], so the guard does not externally distinguish expired from malformed tokens [S2].
+- The guard requires `payload.type === 'access'`; otherwise it throws `UnauthorizedException('Invalid token type')` [S2, S3].
+
+### Organization-membership check
+After the payload is accepted, the guard does not rely on the token for membership or role [S2, S3]. It contains an explicit comment stating to always query authoritative database state for organization membership [S2, S3].
+
+Based on the available evidence, the guard queries `organizationMember.findUnique` using the compound key `organizationId_userId` built from `payload.orgId` and `payload.sub`; this occurs only after the header, token-verification, and token-type checks pass, not literally on every request [S2, S3].
+
+If no membership record is found, the guard throws `UnauthorizedException('User is not an active member of this organization')` [S2, S3]. The membership lookup is purely by `(organizationId, userId)` existence and does not apply an additional filter such as on a status or active flag [S2, S3]; the rejection message says “active member” even though the shown lookup applies no active-status filter [S2, S3].
+
+On success, the guard builds an `AuthenticatedUser` with:
+- `userId: payload.sub` [S2, S3]
+- `email: payload.email` [S2, S3]
+- `organizationId: payload.orgId` [S2, S3]
+- `sessionId: payload.sessionId` [S2, S3]
+- `role` taken from `membership.role` in the database record rather than from token claims [S2, S3]
+
+It then assigns that object to `request.user` and returns `true` [S2, S3].",S2,,,,
+rel-cross-2,Reloop,cross_file,standard,completed,How does ShopifyTokenRefreshService.getValidAccessToken prevent concurrent token refreshes and handle missing refresh tokens?,3,Acquires pg_advisory_xact_lock inside prisma.$transaction per integrationId | Reuses accessToken if expiresAtMs > now + 60000 | Marks integration DEGRADED and throws ShopifyAuthenticationError when expired without refreshToken,"## Preventing concurrent refreshes
+
+`getValidAccessToken` runs the entire read‑check‑refresh‑write sequence inside a single `this.prisma.$transaction(...)` callback [S1]. The first statement inside that transaction acquires a per‑integration, transaction‑scoped PostgreSQL advisory lock:
+
+```ts
+await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shopify_token_refresh_' || ${integrationId}))`;
+```
+
+This ""fences concurrent refreshes"" for the same integration ID [S1], and the method's doc comment describes the intent as using a PostgreSQL advisory lock ""to ensure concurrent callers execute at most one logical refresh"" [S3].
+
+After taking the lock, the method re‑loads the latest integration row and decrypts the current credentials [S1]. It then applies a 60‑second validity buffer:
+
+```ts
+if (expiresAtMs > now + 60000) {
+  return creds.accessToken;
+}
+```
+
+The code comment states this is ""crucial for concurrent callers: first caller refreshes, remaining 4 callers see the new token here"" [S1]. So, combined with the lock's serialization, the first caller performs the network refresh and writes the new encrypted token to the integration record (`status: 'CONNECTED'`) [S1]; the waiting callers then observe the rotated token on their own re‑read and return it without contacting Shopify.
+
+The test suite covers exactly this: a case named ""fences 5 concurrent refresh callers: exactly 1 network call, all 5 get fresh token"" fires five parallel `getValidAccessToken` calls (with the test simulating serialized execution under the lock) and asserts all five receive the fresh token while the mock fetch is invoked only once [S2]. The test's comment notes that in a real database `pg_advisory_xact_lock` serializes callers [S2].
+
+## Handling missing refresh tokens
+
+After the validity check, if the token is expired and `creds.refreshToken` is falsy, the method [S1]:
+
+1. Logs a warning: `Integration ${integrationId} expired without refresh token`,
+2. Updates the integration record to `status: 'DEGRADED'`,
+3. Throws `ShopifyAuthenticationError('Integration token expired and no refresh token is available')`.
+
+No deletion of credentials occurs in this branch.
+
+Related missing/invalid cases handled earlier in the same transaction [S1]:
+- No integration found → `NotFoundException`.
+- No `encryptedCredentials` → `UnauthorizedException`.
+- `status === 'DISCONNECTED'` → `UnauthorizedException`.
+- Missing `shopDomain` (needed to build the refresh endpoint) → `NotFoundException`.
+
+If a refresh succeeds but Shopify does not return a new `refresh_token`, the stored one is retained (`refreshData.refresh_token || creds.refreshToken`) [S1]. On transient failures (network error, 5xx, 429) the existing stored refresh token is deliberately preserved and the integration is not modified — corroborated by the test asserting `prisma.integration.update` is not called on a 503 [S1][S5]. On permanent failures (e.g. 400/invalid_grant), the integration is marked `DEGRADED` and a `SHOPIFY_INTEGRATION_REAUTH_REQUIRED` audit log entry is written [S1][S5].","S1,S3,S2,S5",,,,
+rel-cross-2,Reloop,cross_file,agent,completed,How does ShopifyTokenRefreshService.getValidAccessToken prevent concurrent token refreshes and handle missing refresh tokens?,3,Acquires pg_advisory_xact_lock inside prisma.$transaction per integrationId | Reuses accessToken if expiresAtMs > now + 60000 | Marks integration DEGRADED and throws ShopifyAuthenticationError when expired without refreshToken,"## Concurrency protection
+
+`getValidAccessToken` wraps its entire body in `this.prisma.$transaction(async (tx) => { ... })` [S2].
+
+Inside the transaction, the first step is a per-integration transactional advisory lock:
+
+```sql
+SELECT pg_advisory_xact_lock(hashtext('shopify_token_refresh_' || ${integrationId}))
+```
+
+executed via `tx.$executeRaw` and commented as ""Acquire transactional advisory lock per integration to fence concurrent refreshes"" [S2]. Because it is a *transactional* lock (`pg_advisory_xact_lock`) on a key derived from the integration ID, concurrent callers for the same integration are serialized until the transaction ends, while different integrations hash to different keys.
+
+Two supporting mechanics reinforce this:
+
+1. **Re-read state inside the lock.** After acquiring the lock, the service reloads the integration with `tx.integration.findUnique(...)` (""Load latest integration state""), so a waiting caller reads the row as updated by the previous holder rather than a stale copy [S2].
+2. **Reuse-if-still-valid fast path.** It computes `expiresAtMs` from `creds.expiresAt` (defaulting to `Infinity` if absent) and returns `creds.accessToken` when `expiresAtMs > now + 60000` — i.e., a 60-second buffer. The code comments this explicitly as the concurrency mechanism: ""first caller refreshes, remaining 4 callers see the new token here"" [S2].
+
+## Missing refresh token handling
+
+The missing-refresh-token check runs **only after** the still-valid fast path, so it applies to genuinely expired tokens. If `!creds.refreshToken`, the service [S2]:
+
+- logs a warning (`Integration ${integrationId} expired without refresh token`),
+- updates the integration on the transaction handle to `data: { status: 'DEGRADED' }`,
+- throws `new ShopifyAuthenticationError('Integration token expired and no refresh token is available')`.
+
+No refresh request is attempted in that branch — re-authentication is required [S2].
+
+## Caveat from the evidence
+
+The `DEGRADED` status write in the no-refresh-token branch (and the similar `DEGRADED` write plus `SHOPIFY_INTEGRATION_REAUTH_REQUIRED` audit log in the permanent-refresh-failure branch) is issued on `tx` and then followed by a thrown error [S2]. The supplied evidence shows the write and the throw, but does not show whether that transaction is committed or rolled back, so I can't confirm from the repository evidence alone that `DEGRADED` is persisted in those failure paths.
+
+The service's Shopify client credentials and `integrationEncryptionKey` used for decrypt/encrypt of the credential envelope come from `ConfigService` in the constructor [S1].","S2,S1",,,,
+rel-cross-2,Reloop,cross_file,agent_verified,completed,How does ShopifyTokenRefreshService.getValidAccessToken prevent concurrent token refreshes and handle missing refresh tokens?,3,Acquires pg_advisory_xact_lock inside prisma.$transaction per integrationId | Reuses accessToken if expiresAtMs > now + 60000 | Marks integration DEGRADED and throws ShopifyAuthenticationError when expired without refreshToken,"`getValidAccessToken` uses a transaction-scoped PostgreSQL advisory lock keyed by the integration ID to serialize refreshes per integration: `pg_advisory_xact_lock(hashtext('shopify_token_refresh_' || integrationId))` [S2]. Because the rest of the method runs inside the same `prisma.$transaction`, the lock is held while credentials are loaded, refreshed, and persisted [S2].
+
+After acquiring the lock, it reloads the latest integration state and decrypts the stored credentials [S2]. If the access token is still valid beyond a 60-second buffer, it returns that token immediately; the code comments explicitly note this lets concurrent callers reuse a token just refreshed by the first caller [S2].
+
+If the token is expired and `creds.refreshToken` is missing, the method logs a warning, updates the integration status to `DEGRADED`, and throws `ShopifyAuthenticationError` indicating the token expired and no refresh token is available [S2]. This check occurs after the validity check, so a valid token is reused without requiring a refresh token [S2].",S2,,,,
+rel-multi-1,Reloop,multi_hop,standard,completed,How does ApprovalsService validate an approval's workflow decision graph and load its parent CHECK step?,3,"validateDecisionGraph checks workflowId/workflowStepId and organizationId/recoveryCaseId consistency, throwing ConflictException | loadVerifiedContext requires workflowStep.dependsOnStepId or throws BadRequestException | loadVerifiedContext queries parent workflow_steps row inside transaction","## 1. Validating the decision graph — `validateDecisionGraph`
+
+The method operates on an `ApprovalDecisionGraph`, which is a Prisma `Approval` payload that eagerly includes `workflow`, `workflowStep`, and `recoveryCase` [S3]. It performs two checks, both throwing `ConflictException` on failure [S2]:
+
+1. **Structural completeness** — it requires both `approval.workflowId` and `approval.workflowStepId` to be present; otherwise it throws `'Approval is not linked to a complete workflow decision graph'` [S2].
+2. **Tenant and relational consistency** — it rejects the approval if any of the following fail [S2]:
+   - `approval.recoveryCase.organizationId === organizationId`
+   - `approval.workflow?.organizationId === organizationId`
+   - `approval.workflowStep?.organizationId === organizationId`
+   - `approval.workflow?.recoveryCaseId === approval.recoveryCaseId`
+   - `approval.workflowStep?.workflowId === approval.workflowId`
+
+   Any mismatch throws `'Approval workflow, step, and recovery case relationship is invalid'` [S2]. The `organizationId` here is passed in as a parameter, so the graph must be consistent with the caller-supplied tenant [S2].
+
+## 2. Loading the parent step — `loadVerifiedContext`
+
+The parent step is not looked up by a hard-coded key; it is derived from the approval's own step record: `const parentStepId = approval.workflowStep?.dependsOnStepId` [S1]. If that dependency or `approval.workflowId` is missing, it throws `BadRequestException('Approval is missing its verified CHECK dependency')` [S1].
+
+It then loads the parent with a **row-locking raw query** (`SELECT id, status, output FROM workflow_steps ... FOR UPDATE`), scoped by all three of `id = parentStepId`, `organization_id = approval.organizationId`, and `workflow_id = approval.workflowId` [S1]. This pins the parent row to the same tenant and workflow as the approval.
+
+The loaded parent is accepted only if it exists, its `status === WorkflowStepStatus.SUCCEEDED`, and its `output` passes `isJsonRecord`; otherwise `BadRequestException('Verified CHECK output is unavailable or no longer valid')` [S1].
+
+## 3. Cross-checking the approval snapshot
+
+Next it reads `approval.previewSnapshot`, extracts `snapshot.verifiedContext`, and requires that value to be a JSON record **deep-equal** (`isDeepStrictEqual`) to the parent step's live `output`; a mismatch throws `ConflictException('Persisted approval snapshot does not match verified CHECK output')` [S1].
+
+Finally it calls `this.validateRequiredRecoveryContext(approval.workflow?.templateKey ?? '', reviewedContext)` and returns `reviewedContext` (the parent's verified output) as a `Record<string, unknown>` [S1].
+
+## Summary of the flow
+
+- `validateDecisionGraph` enforces that the approval is fully linked and that its workflow, step, recovery case, and organization relationships line up [S2].
+- `loadVerifiedContext` resolves the parent step via `workflowStep.dependsOnStepId`, locks and reads it within the same org/workflow, requires `SUCCEEDED` status with a JSON-record output, requires the approval's `previewSnapshot.verifiedContext` to deep-equal that output, and then runs the required-recovery-context validation before returning the context [S1].
+- The supplied excerpts do not show the call sites, so the ordering of these two methods within the service's decision path is not directly evidenced.","S3,S2,S1",,,,
+rel-multi-1,Reloop,multi_hop,agent,completed,How does ApprovalsService validate an approval's workflow decision graph and load its parent CHECK step?,3,"validateDecisionGraph checks workflowId/workflowStepId and organizationId/recoveryCaseId consistency, throwing ConflictException | loadVerifiedContext requires workflowStep.dependsOnStepId or throws BadRequestException | loadVerifiedContext queries parent workflow_steps row inside transaction","## Graph validation — `validateDecisionGraph`
+
+`ApprovalsService.validateDecisionGraph(approval, organizationId)` is a synchronous guard that throws before any state changes [S1]. It runs in two stages:
+
+1. **Completeness check** — if either `approval.workflowId` or `approval.workflowStepId` is falsy, it throws a `ConflictException` with `'Approval is not linked to a complete workflow decision graph'` [S1].
+2. **Relationship/tenant check** — it throws `ConflictException('Approval workflow, step, and recovery case relationship is invalid')` unless *all* of these hold [S1]:
+   - `approval.recoveryCase.organizationId === organizationId`
+   - `approval.workflow?.organizationId === organizationId`
+   - `approval.workflowStep?.organizationId === organizationId`
+   - `approval.workflow?.recoveryCaseId === approval.recoveryCaseId`
+   - `approval.workflowStep?.workflowId === approval.workflowId`
+
+The nested `workflow`, `workflowStep`, and `recoveryCase` objects the method relies on come from the `ApprovalDecisionGraph` type, which is `Prisma.ApprovalGetPayload<{ include: { workflow: true; workflowStep: true; recoveryCase: true } }>` [S3]. Both `approveApproval` and `rejectApproval` fetch the approval with exactly that `include` (and re-fetch it after row-locking the approval) before calling `this.validateDecisionGraph(approval, organizationId)` [S4][S6].
+
+## Loading the parent CHECK step — `loadVerifiedContext`
+
+The parent step is identified via `approval.workflowStep?.dependsOnStepId`; if that or `approval.workflowId` is missing, it throws `BadRequestException('Approval is missing its verified CHECK dependency')` [S2].
+
+It then loads the parent in a tenant/workflow-scoped, row-locked way using raw SQL [S2]:
+
+```
+SELECT id, status, output
+FROM workflow_steps
+WHERE id = $parentStepId::uuid
+  AND organization_id = $approval.organizationId::uuid
+  AND workflow_id = $approval.workflowId::uuid
+FOR UPDATE
+```
+
+Validation of the loaded row [S2]:
+- No row, `status !== WorkflowStepStatus.SUCCEEDED`, or `output` not being a JSON record → `BadRequestException('Verified CHECK output is unavailable or no longer valid')`.
+- `approval.previewSnapshot.verifiedContext` must be a JSON record and must be `isDeepStrictEqual` to `parent.output`, otherwise `ConflictException('Persisted approval snapshot does not match verified CHECK output')`.
+- Finally it calls `this.validateRequiredRecoveryContext(approval.workflow?.templateKey ?? '', reviewedContext)` and returns the reviewed context [S2].
+
+Note: the supplied `loadVerifiedContext` snippet does not show its call site; the `approveApproval`/`rejectApproval` evidence is truncated before that point, so I can't confirm from this evidence exactly where it is invoked.
+
+## Supporting evidence / corroboration
+
+- The coordinator independently re-checks the approval graph and parent CHECK output: it verifies `approval.workflowId`, `approval.workflowStepId`, `organizationId`, and `recoveryCaseId` match the workflow/step, blocking with `INVALID_APPROVAL_GRAPH` otherwise; for an APPROVED approval it resolves the parent via `dependsOn`, requires the parent to be `SUCCEEDED` with an object output deeply equal to `previewSnapshot.verifiedContext`, and blocks with `INVALID_APPROVAL_CONTEXT` otherwise [S5][S8].
+- The e2e fixture mirrors the data shape the validation expects: a `CHECK` step that is `SUCCEEDED` with a `checkOutput` object, and an approval step whose `dependsOnStepId` points at that CHECK step, with `previewSnapshot.verifiedContext` set to the same `checkOutput` [S9].","S1,S3,S4,S6,S2,S5,S8,S9",,,,
+rel-multi-1,Reloop,multi_hop,agent_verified,insufficient_evidence,How does ApprovalsService validate an approval's workflow decision graph and load its parent CHECK step?,3,"validateDecisionGraph checks workflowId/workflowStepId and organizationId/recoveryCaseId consistency, throwing ConflictException | loadVerifiedContext requires workflowStep.dependsOnStepId or throws BadRequestException | loadVerifiedContext queries parent workflow_steps row inside transaction",I don't have enough repository evidence to answer that confidently.,,,,,
+rel-multi-2,Reloop,multi_hop,standard,completed,"How are JWT authentication, role authorization, and origin enforcement implemented across Reloop's auth guards?",3,JwtAuthGuard verifies access JWT and Prisma organizationMember | RolesGuard checks ROLES_KEY metadata against user.role | OriginGuard enforces request.headers.origin matches frontendUrl,"## JWT authentication
+
+The JWT guard is `JwtAuthGuard` in `apps/api/src/auth/guards/jwt-auth.guard.ts` [S3]. Its `canActivate` does the following:
+
+1. Reads `request.headers.authorization` and requires a `Bearer ` prefix; otherwise it throws `UnauthorizedException('Missing or invalid Authorization header')` [S3].
+2. Extracts the token with `authHeader.substring(7)` and reads the secret from `configService.get<string>('jwtAccessSecret')` [S3].
+3. Verifies the token with `jwtService.verifyAsync<JwtPayload>(token, { secret })`; any failure becomes `UnauthorizedException('Invalid or expired access token')` [S3].
+4. Rejects tokens whose `payload.type !== 'access'` with `'Invalid token type'` [S3].
+5. Queries authoritative database state on every request via `prismaService.organizationMember.findUnique` using the composite key `organizationId_userId` built from `payload.orgId` and `payload.sub` [S3]. If no membership is found, it throws `'User is not an active member of this organization'` [S3].
+6. Builds an `AuthenticatedUser` (`userId: payload.sub`, `email`, `organizationId: payload.orgId`, `sessionId`, `role`) and assigns it to `request.user` [S3].
+
+Two details worth flagging against the documentation:
+
+- The access-token claims listed in the docs are `userId`, `organizationId`, `role`, and `email` [S1], whereas the guard reads `sub`, `orgId`, `email`, `sessionId`, and a `type` field [S3] — the shapes differ in field naming.
+- Although the docs state the token ""Contains ... `role`"" [S1], the guard does not copy `payload.role`; it sets `role: membership.role` from the database membership record [S3]. So the effective role is the stored membership role, not the token claim.
+
+The docs describe tenant authority as extracted from the verified JWT payload (`user.organizationId`) via the `@CurrentUser()` decorator, which the auth controller imports [S1][S4].
+
+## Role authorization
+
+Role authorization is documented as a 4-tier RBAC model over `OWNER`, `ADMIN`, `OPERATOR`, and `VIEWER` with a capability matrix (for example, `VIEWER` is forbidden from approving/rejecting approvals, manual re-syncs, connecting/disconnecting integrations, and member management; only `OWNER` may delete the organization or transfer ownership) [S1][S2].
+
+Enforcement is described as a ""Dual-Gate"" combining `JwtAuthGuard` and `RolesGuard`, illustrated without the JWT guard in the `@UseGuards(RolesGuard)` snippet and a `@Roles('OWNER', 'ADMIN', 'OPERATOR')` decorator on approval execution [S2]. The audit matrix asserts per-role outcomes for approving (OWNER/ADMIN/OPERATOR allowed), connecting integrations (OWNER/ADMIN allowed, OPERATOR/VIEWER 403), and disconnecting integrations (VIEWER 403) [S5].
+
+The actual body of `RolesGuard` is **not present in the supplied evidence**, so how it reads the role (presumably from the `request.user` object set by `JwtAuthGuard` [S3]) and what error/status it emits on failure cannot be confirmed beyond the documented `403 Forbidden` outcomes [S1][S2].
+
+## Origin enforcement
+
+Two mechanisms are evidenced:
+
+- **`OriginGuard`**: imported by `AuthController` [S4] and documented as validating the incoming `Origin` header against the authorized frontend origin **when present**, on state-changing authentication endpoints `POST /auth/logout` and `POST /auth/refresh` [S2]. The audit matrix expects untrusted-origin requests to state-changing auth endpoints and to logout to be rejected with `403` [S5]. The guard's implementation file is not in the evidence, so the exact comparison logic, header-absent behavior, and exception type are not directly visible.
+- **CORS configuration**: documented in `main.ts` as restricting origins to `process.env.FRONTEND_URL || 'http://localhost:3100'`, disallowing wildcards while `credentials: true`, and whitelisting `GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS` [S2]. Audit checks cover a trusted origin being reflected with credentials and an arbitrary untrusted origin not being allowed [S5].
+
+Related CSRF context: the refresh cookie is `HttpOnly`, `SameSite=Lax`, path-scoped to `/auth` [S1][S2], and security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) are documented [S2].
+
+## Caveats
+
+I don't have enough repository evidence to describe the internals of `RolesGuard`, `OriginGuard`, or where `JwtAuthGuard` is registered globally — only `JwtAuthGuard`'s `canActivate` body, the controller's imports, and the documented behavior are supplied [S2][S3][S4][S5].","S3,S1,S4,S2,S5",,,,
+rel-multi-2,Reloop,multi_hop,agent,budget_exhausted,"How are JWT authentication, role authorization, and origin enforcement implemented across Reloop's auth guards?",3,JwtAuthGuard verifies access JWT and Prisma organizationMember | RolesGuard checks ROLES_KEY metadata against user.role | OriginGuard enforces request.headers.origin matches frontendUrl,"## JWT authentication — `JwtAuthGuard`
+
+`JwtAuthGuard` performs token validation and builds the request’s authenticated user context:
+
+- Reads the `Authorization` header and requires a `Bearer ` prefix; otherwise throws `UnauthorizedException` [S1][S11].
+- Extracts the token, reads `jwtAccessSecret` from configuration, and verifies it with `JwtService.verifyAsync`; verification failures are reported as an invalid or expired access token [S1][S11].
+- Requires the token payload’s `type` to be `access` [S1][S11].
+- Queries `PrismaService.organizationMember.findUnique` using the token’s `orgId` and `sub` as the composite `organizationId_userId` key, rejecting users without a membership [S1][S11].
+- Sets `request.user` to an `AuthenticatedUser` containing `userId`, `email`, `organizationId`, `sessionId`, and — notably — the role read from the database membership, not from the token claim [S1][S11].
+
+`AuthModule` registers the JWT module with `jwtAccessSecret` and an access-token TTL from `jwtAccessTtl`, falling back to `15m`; it throws if the secret is missing [S4]. It also provides and exports `JwtAuthGuard`, `RolesGuard`, `OriginGuard`, and `JwtModule` [S4].
+
+## Role authorization — `RolesGuard`
+
+`RolesGuard` is metadata-driven:
+
+- It reads required roles from `ROLES_KEY` using `Reflector.getAllAndOverride` across the handler and controller class [S10][S12].
+- If no roles are declared, it allows the request [S10][S12].
+- Otherwise it reads `request.user`; missing user or role information results in `ForbiddenException` [S10][S12].
+- It allows the request only if `requiredRoles.includes(user.role)`; otherwise it throws `ForbiddenException` [S10][S12].
+
+Thus role checks depend on the user context established by `JwtAuthGuard`, which supplies the authoritative database-backed role. Routes demonstrate the pairing: `JwtAuthGuard` and `RolesGuard` are used together with `@Roles(Role.OWNER, Role.ADMIN)` on the Shopify connect endpoint [S6], and the RBAC tests expect `VIEWER`/`OPERATOR` to receive `403` while `ADMIN`/`OWNER` succeed for updating organization settings [S8].
+
+## Origin enforcement — `OriginGuard`
+
+`OriginGuard` is a separate request-origin check:
+
+- It reads the `Origin` header and the configured `frontendUrl`, defaulting to `http://localhost:3100` [S5][S13].
+- If `Origin` is present, it strictly requires an exact match with `frontendUrl`; otherwise it throws `ForbiddenException` [S5][S13].
+- If `Origin` is absent, it returns `true` [S5][S13].
+
+It is used independently on `login` [S7] and alongside JWT authentication on `logout-all`, where the decorator lists `OriginGuard, JwtAuthGuard` [S3]. The origin tests confirm a mismatched origin is rejected with `403` and the configured frontend origin is allowed [S8].
+
+## Overall composition
+
+The guards form separate layers: `JwtAuthGuard` authenticates the bearer token and loads database membership/role state; `RolesGuard` enforces `@Roles` metadata against that loaded role; and `OriginGuard` enforces configured-origin matching when an `Origin` header is supplied [S1][S10][S5]. Controllers compose these guards as needed, such as JWT plus role authorization [S6] or origin plus JWT authorization [S3].","S1,S11,S4,S10,S12,S6,S8,S5,S13,S7,S3",,,,
+rel-multi-2,Reloop,multi_hop,agent_verified,partial_verification,"How are JWT authentication, role authorization, and origin enforcement implemented across Reloop's auth guards?",3,JwtAuthGuard verifies access JWT and Prisma organizationMember | RolesGuard checks ROLES_KEY metadata against user.role | OriginGuard enforces request.headers.origin matches frontendUrl,"## JWT authentication: `JwtAuthGuard`
+
+- `JwtAuthGuard` is registered and exported by `AuthModule` [S5].
+- It reads `request.headers.authorization` [S1][S11].
+- Unless the authorization header exists and starts with `'Bearer '`, it throws `UnauthorizedException('Missing or invalid Authorization header')` [S1][S11].
+- It extracts the token with `authHeader.substring(7)` [S1][S11].
+- It retrieves `jwtAccessSecret` from `ConfigService` [S1][S11] and verifies the token using `jwtService.verifyAsync<JwtPayload>(token, { secret })` [S1][S11].
+- Any verification failure becomes `UnauthorizedException('Invalid or expired access token')` [S1][S11].
+- The same `jwtAccessSecret` is used to configure `JwtModule` in `AuthModule` [S5]; `signOptions.expiresIn` is set from `jwtAccessTtl` with a default of `'15m'` [S5].
+- The guard requires `payload.type === 'access'`; otherwise it throws `UnauthorizedException('Invalid token type')` [S1][S11].
+- It queries `prismaService.organizationMember.findUnique` using the composite key `organizationId_userId` built from `payload.orgId` and `payload.sub` [S1][S11].
+- If no membership row exists, it throws `UnauthorizedException('User is not an active member of this organization')` [S1][S11].
+- It builds an `AuthenticatedUser` containing `userId`, `email`, `organizationId`, `sessionId`, and `role` [S1][S11]. The role comes from `membership.role` in the database membership record, not from the JWT payload [S1][S11].
+- It assigns the `AuthenticatedUser` to `request.user` [S1][S11].
+
+## Role authorization: `RolesGuard`
+
+- Based on the available evidence, `RolesGuard` uses a `Reflector` [S12][S13]; the cited evidence imports `Reflector` and uses `this.reflector`, but does not confirm the constructor definition showing Reflector injection [S12][S13].
+- It calls `reflector.getAllAndOverride<Role[]>(ROLES_KEY, [context.getHandler(), context.getClass()])` [S13], so method-level metadata overrides class-level metadata [S13].
+- It returns `true` when no roles are required, including when metadata is `undefined` or an empty array [S13].
+- It reads `request.user` as `AuthenticatedUser` [S13].
+- If the user or `user.role` is missing, it throws `ForbiddenException('User context missing role information')` [S13].
+- If `requiredRoles.includes(user.role)` is false, it throws `ForbiddenException('Role ${user.role} is not permitted to perform this operation')` [S13]; otherwise it returns `true` [S13].
+- Required roles are declared with the `Roles` decorator, defined as `SetMetadata(ROLES_KEY, roles)` [S15].
+- `RolesGuard` and `JwtAuthGuard` are used in sequence as `@UseGuards(JwtAuthGuard, RolesGuard)` [S6][S8].
+- In `integrations.controller.ts`, the Shopify connect route is restricted to `OWNER` and `ADMIN` [S6], while the `:id/status` route allows `OWNER`, `ADMIN`, `OPERATOR`, and `VIEWER` [S8].
+- `OrganizationsController` applies `JwtAuthGuard` at the controller level [S10].
+- E2E tests show `VIEWER` and `OPERATOR` receive `403` on `PATCH /organizations/current` [S4], while `ADMIN` and `OWNER` receive `200` [S4].
+- Unit tests cover the paths where no roles are required, where the role matches, and where the role does not match [S14].
+
+## Origin enforcement: `OriginGuard`
+
+- `OriginGuard` reads `request.headers.origin` [S3].
+- It reads `frontendUrl` from `ConfigService`, defaulting to `'http://localhost:3100'` when unset [S3].
+- When an `Origin` header is present, the guard requires it to exactly equal `frontendUrl` [S3].
+- If a present `Origin` does not equal `frontendUrl`, it throws `ForbiddenException('Cross-origin request rejected: ${origin}')` [S3].
+- When no `Origin` header is present, it returns `true` [S3].
+- `POST /auth/logout-all` is wired with `@UseGuards(OriginGuard, JwtAuthGuard)` [S2].
+- `OriginGuard` is registered and exported by `AuthModule` [S5].
+- E2E tests group `OriginGuard` behavior under `'Origin / CSRF Protection'` [S4], and show that a mismatched `Origin` of `https://malicious-attacker.com` on `POST /auth/register` yields `403` [S4].","S5,S1,S11,S12,S13,S15,S6,S8,S10,S4,S14,S3,S2",,,,
+ars-local-1,ArsiShell,local,standard,completed,"How does parse_redirection handle <, >, and >> operators and reject invalid syntax?",4,Handles '>' and '>>' (setting append_output = (token == '>>')) and '<' | Rejects multiple output or multiple input redirections | Rejects missing filenames or operator tokens following redirection | Rejects commands with empty clean_args,"`parse_redirection` scans each token in order, clears `clean_args`, `redir`, and `error`, and classifies redirection operators [S1].
+
+- **`>` and `>>`**:
+  - Treated as output redirections [S1].
+  - `>>` sets `append_output = true`; `>` leaves it false [S1].
+  - Rejected if an output redirection was already seen: `""syntax error: multiple output redirections""` [S1].
+  - Rejected if no following filename exists: `""syntax error: missing file for output redirection""` [S1].
+  - Rejected if the following token is another redirection or control operator (`>`, `>>`, `<`, `|`, `||`, `&`, `&&`): `""syntax error: unexpected token near redirection operator""` [S1].
+  - Otherwise records the filename in `redir.output_file` and skips it with `i++` so it is not added to `clean_args` [S1].
+
+- **`<`**:
+  - Treated as an input redirection [S1].
+  - Rejected if input redirection was already seen: `""syntax error: multiple input redirections""` [S1].
+  - Rejected if no following filename exists: `""syntax error: missing file for input redirection""` [S1].
+  - Rejected if the following token is another redirection or control operator (`>`, `>>`, `<`, `|`, `||`, `&`, `&&`): `""syntax error: unexpected token near '<'""` [S1].
+  - Otherwise records the filename in `redir.input_file` and skips it [S1].
+
+- **Normal tokens** are appended to `clean_args` [S1]. If no command arguments remain after redirections are removed, the function rejects it with `""syntax error: missing command""` [S1]. This matches the documented behavior that redirection tokens and filenames are removed from the normal argument list [S2].
+
+`parse_pipeline` calls `parse_redirection` for each stage and additionally enforces that `<` is only used on the first pipeline stage and output redirection only on the final stage [S4].","S1,S2,S4",,,,
+ars-local-1,ArsiShell,local,agent,completed,"How does parse_redirection handle <, >, and >> operators and reject invalid syntax?",4,Handles '>' and '>>' (setting append_output = (token == '>>')) and '<' | Rejects multiple output or multiple input redirections | Rejects missing filenames or operator tokens following redirection | Rejects commands with empty clean_args,"`parse_redirection` scans the token list, extracting redirection operators into `RedirectionInfo` and collecting non-redirection tokens in `clean_args` [S1].
+
+**Handling `>` and `>>`**
+- It recognizes both by exact token match: `token == "">"" || token == "">>""` [S1].
+- It rejects a second output redirection with `""syntax error: multiple output redirections""` if `redir.has_output` is already set [S1].
+- It rejects a missing filename with `""syntax error: missing file for output redirection""` when the operator is the last token [S1].
+- It rejects an immediately following operator token (`>`, `>>`, `<`, `|`, `||`, `&`, `&&`) with `""syntax error: unexpected token near redirection operator""` [S1].
+- Otherwise it sets `has_output = true`, sets `append_output = (token == "">>"")`, stores the next token as `output_file`, and advances past that filename with `i++` [S1].
+
+**Handling `<`**
+- It recognizes input redirection by `token == ""<""` [S1].
+- It rejects a second input redirection with `""syntax error: multiple input redirections""` if `redir.has_input` is already set [S1].
+- It rejects a missing filename with `""syntax error: missing file for input redirection""` when `<` is the last token [S1].
+- It rejects an immediately following operator token (`>`, `>>`, `<`, `|`, `||`, `&`, `&&`) with `""syntax error: unexpected token near '<'""` [S1].
+- Otherwise it sets `has_input = true`, stores `input_file`, and skips the filename with `i++` [S1].
+
+**Other tokens and final validation**
+- Any token that is not `<`, `>`, or `>>` is appended to `clean_args` [S1].
+- After scanning, if `clean_args` is empty, it reports `""syntax error: missing command""` and returns `false` [S1].
+- If no error occurs, it returns `true` [S1].
+
+The checks are based on whole-token string comparisons, so these operators are only recognized when they appear as standalone tokens [S1].",S1,,,,
+ars-local-1,ArsiShell,local,agent_verified,completed,"How does parse_redirection handle <, >, and >> operators and reject invalid syntax?",4,Handles '>' and '>>' (setting append_output = (token == '>>')) and '<' | Rejects multiple output or multiple input redirections | Rejects missing filenames or operator tokens following redirection | Rejects commands with empty clean_args,"parse_redirection is intended to parse the redirection operators `<`, `>`, and `>>` and isolate the remaining clean command arguments [S2]. Before scanning the token list, it clears `clean_args`, resets `redir` to a default `RedirectionInfo()`, and clears `error` [S1][S2].
+
+**Output redirection (`>` and `>>`):** Both operators enter the same branch, with the distinction recorded as `redir.append_output = (token == "">>"")` [S1]. For either operator, parse_redirection rejects:
+- A second output redirection with `""syntax error: multiple output redirections""` [S1].
+- A missing filename when the operator is the last token (`i + 1 >= tokens.size()`) with `""syntax error: missing file for output redirection""` [S1].
+- A following token in the forbidden set (`>`, `>>`, `<`, `|`, `||`, `&`, or `&&`) with `""syntax error: unexpected token near redirection operator""` [S1].
+
+On a valid output redirection, it sets `has_output = true`, sets `append_output`, stores `output_file = next_token`, and increments `i` so the filename is consumed rather than added to `clean_args` [S1].
+
+**Input redirection (`<`):** parse_redirection rejects:
+- A second input redirection with `""syntax error: multiple input redirections""` [S1].
+- A missing filename (`i + 1 >= tokens.size()`) with `""syntax error: missing file for input redirection""` [S1].
+- A following token in the forbidden set (`>`, `>>`, `<`, `|`, `||`, `&`, or `&&`) with `""syntax error: unexpected token near '<'""` [S1].
+
+On a valid input redirection, it sets `has_input = true`, stores `input_file = next_token`, and skips past the filename with `i++` [S1].
+
+After the loop, if `clean_args` is empty, parse_redirection fails with `""syntax error: missing command""` [S1]; if `clean_args` is non-empty, it returns `true` [S1]. Each rejection returns `false` immediately and leaves the diagnostic in `error` [S1][S2]. Because input and output are tracked by separate flags (`has_input` and `has_output`), a single `<` and a single `>` or `>>` can coexist in the same command, while duplicates of either kind are rejected [S1].
+
+Based on the available evidence, parse_redirection records redirection details in `RedirectionInfo`; it also populates `clean_args`, sets error diagnostics, and validates syntax [S1].","S2,S1",,,,
+ars-local-2,ArsiShell,local,standard,completed,How does expand_history resolve !! and !n history expressions?,3,Resolves '!!' to g_history.back() or '!!: event not found' | Resolves '!n' as 1-based index into g_history | Rejects non-digit '!n' (other than '!=') or out-of-range indices with event not found,"`expand_history` handles history expressions only when the **entire trimmed command line** matches `!!` or `!n` [S1].
+
+- **Leading/trailing whitespace** is trimmed first; an all-whitespace line returns success with `expanded_line` unchanged [S1].
+- **`!!`**: if `g_history` is empty, it sets `error = ""!!: event not found""` and returns `false`; otherwise it sets `expanded_line = g_history.back()`, prints the expanded line to standard output, and returns `true` [S1].
+- **`!n`**: this is recognized when the trimmed text is longer than one character, starts with `!`, and its second character is not `=` [S1]. The remainder after `!` is checked to contain only decimal digits; if empty or non-numeric, it reports `""<input>: event not found""` and returns `false` [S1]. Otherwise it parses the number with `std::stoul` and treats it as a **1-based** history index: valid indices satisfy `idx >= 1 && idx <= g_history.size()`, and the command is taken from `g_history[idx - 1]` [S1]. The expanded line is printed to standard output and success is returned [S1]. Out-of-range or conversion failures also produce `""<input>: event not found""` and return `false` [S1].
+- **Anything else**: the function returns `true` with `expanded_line` still equal to the original input line [S1].
+
+In the shell loop, expansion runs before tokenization; an expansion failure is printed to standard error and the input is skipped [S3]. After successful tokenization of non-empty input, the **expanded** command line is added to history [S3], consistent with the documented `!!`/`!n` behavior [S4]. The function itself performs a single expansion and has no recursive-expansion loop [S1].","S1,S3,S4",,,,
+ars-local-2,ArsiShell,local,agent,completed,How does expand_history resolve !! and !n history expressions?,3,Resolves '!!' to g_history.back() or '!!: event not found' | Resolves '!n' as 1-based index into g_history | Rejects non-digit '!n' (other than '!=') or out-of-range indices with event not found,"`expand_history` resolves history expressions only when the entire trimmed input line matches the expression [S1].
+
+- **`!!`**: After trimming leading/trailing whitespace, if the trimmed line is exactly `!!`, it uses `g_history.back()` as `expanded_line`. If history is empty, it sets `error = ""!!: event not found""` and returns `false`. On success it prints the expanded command and returns `true` [S1].
+- **`!n`**: This path applies when the trimmed line has length greater than 1, starts with `!`, and the second character is not `=`. The remainder after `!` must be non-empty and consist entirely of digits; otherwise it sets `error = trimmed + "": event not found""` and returns `false` [S1]. It parses the number with `std::stoul`, then:
+  - accepts it only if `1 <= idx <= g_history.size()`;
+  - resolves it to `g_history[idx - 1]`, making the index 1-based;
+  - prints the expanded command and returns `true` [S1].
+  - out-of-range values, parse failures, or exceptions produce `trimmed + "": event not found""` and return `false` [S1].
+
+If the input is blank, it returns `true` with `expanded_line` unchanged. Inputs that do not match either exact form also return `true` with `expanded_line` left as the original line [S1].",S1,,,,
+ars-local-2,ArsiShell,local,agent_verified,verification_failed,How does expand_history resolve !! and !n history expressions?,3,Resolves '!!' to g_history.back() or '!!: event not found' | Resolves '!n' as 1-based index into g_history | Rejects non-digit '!n' (other than '!=') or out-of-range indices with event not found,"`expand_history` resolves history expressions only when the entire trimmed input line is the expression [S1].
+
+- **`!!`**: It trims leading/trailing whitespace and checks whether the result is exactly `""!!""`. If so, it uses `g_history.back()`. If history is empty, it sets `error` to `""!!: event not found""` and returns `false`; otherwise it returns the last entry, prints it to `std::cout`, and returns `true` [S1].
+
+- **`!n`**: If the trimmed line is longer than one character, starts with `!`, and the second character is not `=`, it treats the remainder as a number [S1]. It requires all remaining characters to be digits and nonempty; otherwise it reports `""<trimmed>: event not found""` and returns `false` [S1]. It then parses the number with `std::stoul` and accepts it only when `1 <= idx <= g_history.size()`, resolving `!n` to `g_history[idx - 1]`—that is, one-based indexing [S1]. If valid, it prints the expanded line and returns `true`; if out of range or parsing throws, it reports `""<trimmed>: event not found""` and returns `false` [S1].
+
+If neither form applies, the function leaves `expanded_line` unchanged and returns `true` [S1].",S1,,,,
+ars-cross-1,ArsiShell,cross_file,standard,failed,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,,,,,,
+ars-cross-1,ArsiShell,cross_file,agent,failed,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,,,,,,
+ars-cross-1,ArsiShell,cross_file,agent_verified,failed,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,,,,,,
+ars-cross-2,ArsiShell,cross_file,standard,failed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo",,,,,,
+ars-cross-2,ArsiShell,cross_file,agent,failed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo",,,,,,
+ars-cross-2,ArsiShell,cross_file,agent_verified,failed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo",,,,,,
+ars-multi-1,ArsiShell,multi_hop,standard,failed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)",,,,,,
+ars-multi-1,ArsiShell,multi_hop,agent,failed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)",,,,,,
+ars-multi-1,ArsiShell,multi_hop,agent_verified,failed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)",,,,,,
+ars-multi-2,ArsiShell,multi_hop,standard,failed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,,,,,,
+ars-multi-2,ArsiShell,multi_hop,agent,failed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,,,,,,
+ars-multi-2,ArsiShell,multi_hop,agent_verified,failed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,,,,,,

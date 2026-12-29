@@ -23,6 +23,9 @@ from .protocol import GenerationError, GenerationResult
 
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+DEFAULT_DEEPSEEK_TIMEOUT_SECONDS = 60.0
+DEFAULT_DEEPSEEK_MAX_RETRIES = 0
+SUPPORTED_REASONING_EFFORTS: frozenset[str] = frozenset({"none", "low", "medium", "high"})
 
 
 class DeepSeekProvider:
@@ -33,15 +36,39 @@ class DeepSeekProvider:
         *,
         model: str = DEEPSEEK_MODEL,
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
+        timeout_seconds: float = DEFAULT_DEEPSEEK_TIMEOUT_SECONDS,
+        max_retries: int = DEFAULT_DEEPSEEK_MAX_RETRIES,
+        reasoning_effort: str | None = None,
         client_factory: Callable[..., Any] | None = None,
     ) -> None:
         if not model:
             raise ValueError("DeepSeek model is required")
         if max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be positive")
+        if timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be positive")
+        if max_retries < 0:
+            raise ValueError("max_retries must be non-negative")
+        if reasoning_effort is not None and reasoning_effort not in SUPPORTED_REASONING_EFFORTS:
+            raise ValueError(f"Unsupported reasoning_effort: {reasoning_effort!r}")
         self.model = model
         self.max_output_tokens = max_output_tokens
+        self.timeout_seconds = float(timeout_seconds)
+        self.max_retries = int(max_retries)
+        self.reasoning_effort = reasoning_effort
         self._client_factory = client_factory or OpenAI
+
+    def with_reasoning_effort(self, reasoning_effort: str | None) -> "DeepSeekProvider":
+        """Return a new provider copy with an explicit reasoning effort override."""
+
+        return DeepSeekProvider(
+            model=self.model,
+            max_output_tokens=self.max_output_tokens,
+            timeout_seconds=self.timeout_seconds,
+            max_retries=self.max_retries,
+            reasoning_effort=reasoning_effort,
+            client_factory=self._client_factory,
+        )
 
     def generate(self, instructions: str, user_input: str) -> GenerationResult:
         api_key = os.environ.get("DEEPSEEK_API_KEY")
@@ -54,16 +81,21 @@ class DeepSeekProvider:
             client = self._client_factory(
                 api_key=api_key,
                 base_url=DEEPSEEK_BASE_URL,
+                timeout=self.timeout_seconds,
+                max_retries=self.max_retries,
             )
+            request_kwargs: dict[str, Any] = {
+                "model": self.model,
+                "instructions": instructions,
+                "input": user_input,
+                "max_output_tokens": self.max_output_tokens,
+                "tools": [],
+                "store": False,
+            }
+            if self.reasoning_effort is not None:
+                request_kwargs["reasoning"] = {"effort": self.reasoning_effort}
             started = perf_counter()
-            response = client.responses.create(
-                model=self.model,
-                instructions=instructions,
-                input=user_input,
-                max_output_tokens=self.max_output_tokens,
-                tools=[],
-                store=False,
-            )
+            response = client.responses.create(**request_kwargs)
             elapsed = perf_counter() - started
         except AuthenticationError as exc:
             raise GenerationError(

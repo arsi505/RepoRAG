@@ -1,0 +1,112 @@
+item_type,item_id,question_id,mode,proposed_label,reason,human_confirmed
+gold_fact,rtc-local-1-F1,rtc-local-1,standard,PARTIALLY_PRESENT,"Matched 2/5 fact terms (authorization, bearer); verify nuance manually.",false
+gold_fact,rtc-local-1-F2,rtc-local-1,standard,PARTIALLY_PRESENT,"Matched 2/3 fact terms (jwtservice, verifyasync); verify nuance manually.",false
+gold_fact,rtc-local-1-F3,rtc-local-1,standard,PRESENT,"Matched 4/5 fact terms in final answer (email, payload, user, userid).",false
+gold_fact,rtc-local-1-F1,rtc-local-1,agent,PARTIALLY_PRESENT,"Matched 2/5 fact terms (authorization, bearer); verify nuance manually.",false
+gold_fact,rtc-local-1-F2,rtc-local-1,agent,PARTIALLY_PRESENT,"Matched 2/3 fact terms (jwtservice, verifyasync); verify nuance manually.",false
+gold_fact,rtc-local-1-F1,rtc-local-1,agent_verified,PARTIALLY_PRESENT,"Matched 2/5 fact terms (authorization, bearer); verify nuance manually.",false
+gold_fact,rtc-local-1-F2,rtc-local-1,agent_verified,PARTIALLY_PRESENT,"Matched 2/3 fact terms (jwtservice, verifyasync); verify nuance manually.",false
+gold_fact,rtc-local-1-F3,rtc-local-1,agent_verified,PRESENT,"Matched 4/5 fact terms in final answer (email, payload, user, userid).",false
+gold_fact,rtc-local-2-F1,rtc-local-2,standard,PRESENT,"Matched 4/5 fact terms in final answer (presence, redis, serverid, servers).",false
+gold_fact,rtc-local-2-F3,rtc-local-2,standard,PARTIALLY_PRESENT,Matched 1/2 fact terms (heartbeatinterval); verify nuance manually.,false
+gold_fact,rtc-local-2-F4,rtc-local-2,standard,PARTIALLY_PRESENT,Matched 1/2 fact terms (reaperinterval); verify nuance manually.,false
+gold_fact,rtc-local-2-F2,rtc-local-2,agent,PRESENT,"Matched 3/4 fact terms in final answer (heartbeat, initial, onmoduleinit).",false
+gold_fact,rtc-local-2-F3,rtc-local-2,agent,PARTIALLY_PRESENT,Matched 1/2 fact terms (heartbeatinterval); verify nuance manually.,false
+gold_fact,rtc-local-2-F4,rtc-local-2,agent,PARTIALLY_PRESENT,Matched 1/2 fact terms (reaperinterval); verify nuance manually.,false
+gold_fact,rtc-local-2-F2,rtc-local-2,agent_verified,PRESENT,"Matched 3/4 fact terms in final answer (heartbeat, initial, onmoduleinit).",false
+gold_fact,rtc-local-2-F3,rtc-local-2,agent_verified,PARTIALLY_PRESENT,Matched 1/2 fact terms (heartbeatinterval); verify nuance manually.,false
+gold_fact,rtc-local-2-F4,rtc-local-2,agent_verified,PARTIALLY_PRESENT,Matched 1/2 fact terms (reaperinterval); verify nuance manually.,false
+gold_fact,rtc-cross-1-F1,rtc-cross-1,standard,PRESENT,"Matched 5/6 fact terms in final answer (middleware, realtimegateway, registers, server, socket).",false
+gold_fact,rtc-cross-1-F2,rtc-cross-1,standard,PRESENT,"Matched 5/7 fact terms in final answer (auth, handshake, socket, socketauthservice, verifies).",false
+gold_fact,rtc-cross-1-F3,rtc-cross-1,standard,PRESENT,"Matched 5/6 fact terms in final answer (connectionid, data, serverid, socket, user).",false
+gold_fact,rtc-cross-1-F1,rtc-cross-1,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (afterinit, middleware, registers, server, socket).",false
+gold_fact,rtc-cross-1-F2,rtc-cross-1,agent_verified,PRESENT,"Matched 5/7 fact terms in final answer (auth, authenticatesocket, handshake, socket, socketauthservice).",false
+gold_fact,rtc-cross-1-F3,rtc-cross-1,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (connectionid, data, serverid, socket, user).",false
+gold_fact,rtc-cross-2-F1,rtc-cross-2,standard,PARTIALLY_PRESENT,"Matched 2/3 fact terms (prisma, transaction); verify nuance manually.",false
+gold_fact,rtc-cross-2-F3,rtc-cross-2,standard,PRESENT,"Matched 4/5 fact terms in final answer (document, document_created, entitytype, record).",false
+gold_fact,rtc-cross-2-F1,rtc-cross-2,agent,PARTIALLY_PRESENT,"Matched 2/3 fact terms (prisma, transaction); verify nuance manually.",false
+gold_fact,rtc-cross-2-F1,rtc-cross-2,agent_verified,PARTIALLY_PRESENT,"Matched 2/3 fact terms (prisma, transaction); verify nuance manually.",false
+gold_fact,rtc-cross-2-F2,rtc-cross-2,agent_verified,PRESENT,"Matched 4/5 fact terms in final answer (creates, document, title, version).",false
+gold_fact,rtc-cross-2-F3,rtc-cross-2,agent_verified,PRESENT,"Matched 4/5 fact terms in final answer (document, document_created, entitytype, record).",false
+gold_fact,rtc-multi-1-F1,rtc-multi-1,standard,MISSING,Only 2/7 fact terms found in final answer.,false
+gold_fact,rtc-multi-1-F2,rtc-multi-1,standard,PARTIALLY_PRESENT,"Matched 2/3 fact terms (presenceservice, registersocket); verify nuance manually.",false
+gold_fact,rtc-multi-1-F3,rtc-multi-1,standard,PARTIALLY_PRESENT,"Matched 5/8 fact terms (emit, left, presence, registers, workspace); verify nuance manually.",false
+gold_fact,rtc-multi-1-F4,rtc-multi-1,standard,MISSING,Only 1/5 fact terms found in final answer.,false
+gold_fact,rtc-multi-1-F4,rtc-multi-1,agent,PARTIALLY_PRESENT,"Matched 2/5 fact terms (presencereaperservice, scans); verify nuance manually.",false
+gold_fact,rtc-multi-1-F2,rtc-multi-1,agent_verified,PARTIALLY_PRESENT,"Matched 2/3 fact terms (presenceservice, registersocket); verify nuance manually.",false
+gold_fact,rtc-multi-1-F4,rtc-multi-1,agent_verified,MISSING,Only 1/5 fact terms found in final answer.,false
+gold_fact,rtc-multi-2-F1,rtc-multi-2,standard,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rtc-multi-2-F2,rtc-multi-2,standard,PRESENT,"Matched 5/7 fact terms in final answer (activitylog, document, prisma, record, transaction).",false
+gold_fact,rtc-multi-2-F3,rtc-multi-2,standard,PARTIALLY_PRESENT,"Matched 4/6 fact terms (catch, creation, document, realtimepublisher); verify nuance manually.",false
+gold_fact,rtc-multi-2-F3,rtc-multi-2,agent,PRESENT,"Matched 5/6 fact terms in final answer (catch, creation, document, publishdocumentcreated, realtimepublisher).",false
+gold_fact,rel-local-1-F2,rel-local-1,standard,PRESENT,"Matched 4/5 fact terms in final answer (forbiddenexception, frontendurl, origin, present).",false
+gold_fact,rel-local-1-F3,rel-local-1,standard,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rel-local-1-F3,rel-local-1,agent,PARTIALLY_PRESENT,"Matched 2/3 fact terms (absent, origin); verify nuance manually.",false
+gold_fact,rel-local-1-F3,rel-local-1,agent_verified,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rel-local-2-F2,rel-local-2,standard,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rel-local-2-F3,rel-local-2,standard,PRESENT,"Matched 3/4 fact terms in final answer (forbiddenexception, role, user).",false
+gold_fact,rel-local-2-F1,rel-local-2,agent,PRESENT,"Matched 3/4 fact terms in final answer (getallandoverride, reflector, roles_key).",false
+gold_fact,rel-local-2-F2,rel-local-2,agent,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rel-local-2-F1,rel-local-2,agent_verified,PARTIALLY_PRESENT,"Matched 2/4 fact terms (reflector, roles_key); verify nuance manually.",false
+gold_fact,rel-local-2-F2,rel-local-2,agent_verified,PARTIALLY_PRESENT,"Matched 2/3 fact terms (allows, requiredroles); verify nuance manually.",false
+gold_fact,rel-cross-1-F1,rel-cross-1,agent,PRESENT,"Matched 5/6 fact terms in final answer (bearer, jwtaccesssecret, jwtservice, verifies, verifyasync).",false
+gold_fact,rel-cross-1-F2,rel-cross-1,agent,PRESENT,"Matched 3/4 fact terms in final answer (access, payload, type).",false
+gold_fact,rel-cross-1-F1,rel-cross-1,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (bearer, jwtaccesssecret, jwtservice, requires, verifyasync).",false
+gold_fact,rel-cross-2-F2,rel-cross-2,standard,PARTIALLY_PRESENT,"Matched 2/3 fact terms (accesstoken, expiresatms); verify nuance manually.",false
+gold_fact,rel-cross-2-F1,rel-cross-2,agent,PRESENT,"Matched 4/5 fact terms in final answer (integrationid, pg_advisory_xact_lock, prisma, transaction).",false
+gold_fact,rel-cross-2-F2,rel-cross-2,agent,PARTIALLY_PRESENT,"Matched 2/3 fact terms (accesstoken, expiresatms); verify nuance manually.",false
+gold_fact,rel-cross-2-F1,rel-cross-2,agent_verified,PRESENT,"Matched 4/5 fact terms in final answer (integrationid, pg_advisory_xact_lock, prisma, transaction).",false
+gold_fact,rel-cross-2-F2,rel-cross-2,agent_verified,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,rel-multi-1-F3,rel-multi-1,standard,PARTIALLY_PRESENT,"Matched 3/5 fact terms (loadverifiedcontext, parent, workflow_steps); verify nuance manually.",false
+gold_fact,rel-multi-1-F1,rel-multi-1,agent,PRESENT,"Matched 6/8 fact terms in final answer (conflictexception, organizationid, recoverycaseid, validatedecisiongraph, workflowid).",false
+gold_fact,rel-multi-1-F3,rel-multi-1,agent,PARTIALLY_PRESENT,"Matched 3/5 fact terms (loadverifiedcontext, parent, workflow_steps); verify nuance manually.",false
+gold_fact,rel-multi-2-F2,rel-multi-2,standard,PARTIALLY_PRESENT,"Matched 4/6 fact terms (against, role, rolesguard, user); verify nuance manually.",false
+gold_fact,rel-multi-2-F3,rel-multi-2,standard,PARTIALLY_PRESENT,"Matched 3/6 fact terms (headers, origin, originguard); verify nuance manually.",false
+gold_fact,rel-multi-2-F3,rel-multi-2,agent,PARTIALLY_PRESENT,"Matched 4/6 fact terms (enforces, frontendurl, origin, originguard); verify nuance manually.",false
+gold_fact,rel-multi-2-F2,rel-multi-2,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (metadata, role, roles_key, rolesguard, user).",false
+gold_fact,rel-multi-2-F3,rel-multi-2,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (frontendurl, headers, matches, origin, originguard).",false
+gold_fact,ars-local-1-F1,ars-local-1,standard,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,ars-local-1-F4,ars-local-1,standard,PARTIALLY_PRESENT,"Matched 2/4 fact terms (clean_args, rejects); verify nuance manually.",false
+gold_fact,ars-local-1-F1,ars-local-1,agent,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,ars-local-1-F3,ars-local-1,agent,PRESENT,"Matched 5/6 fact terms in final answer (following, operator, redirection, rejects, tokens).",false
+gold_fact,ars-local-1-F4,ars-local-1,agent,PRESENT,"Matched 3/4 fact terms in final answer (clean_args, empty, rejects).",false
+gold_fact,ars-local-1-F1,ars-local-1,agent_verified,MISSING,Only 1/3 fact terms found in final answer.,false
+gold_fact,ars-local-1-F3,ars-local-1,agent_verified,PRESENT,"Matched 5/6 fact terms in final answer (following, operator, redirection, rejects, tokens).",false
+gold_fact,ars-local-1-F4,ars-local-1,agent_verified,PRESENT,"Matched 3/4 fact terms in final answer (clean_args, empty, rejects).",false
+gold_fact,ars-local-2-F1,ars-local-2,standard,PRESENT,"Matched 4/5 fact terms in final answer (back, event, found, g_history).",false
+gold_fact,ars-local-2-F2,ars-local-2,standard,PRESENT,"Matched 3/4 fact terms in final answer (based, g_history, index).",false
+gold_fact,ars-local-2-F3,ars-local-2,agent,PRESENT,"Matched 6/8 fact terms in final answer (digit, event, found, other, range).",false
+gold_fact,ars-local-2-F1,ars-local-2,agent_verified,PRESENT,"Matched 4/5 fact terms in final answer (back, event, found, g_history).",false
+gold_fact,ars-local-2-F2,ars-local-2,agent_verified,PRESENT,"Matched 3/4 fact terms in final answer (based, g_history, index).",false
+gold_fact,ars-cross-1-F3,ars-cross-1,standard,PARTIALLY_PRESENT,"Matched 3/5 fact terms (arsishell_history, home, userprofile); verify nuance manually.",false
+gold_fact,ars-cross-1-F3,ars-cross-1,agent,MISSING,Only 1/5 fact terms found in final answer.,false
+gold_fact,ars-cross-1-F3,ars-cross-1,agent_verified,PARTIALLY_PRESENT,"Matched 3/5 fact terms (arsishell_history, home, userprofile); verify nuance manually.",false
+gold_fact,ars-cross-2-F2,ars-cross-2,standard,PARTIALLY_PRESENT,"Matched 3/7 fact terms (jobstatus, running, terminated); verify nuance manually.",false
+gold_fact,ars-cross-2-F4,ars-cross-2,standard,PARTIALLY_PRESENT,"Matched 3/5 fact terms (args, pipelinestage, redirectioninfo); verify nuance manually.",false
+gold_fact,ars-cross-2-F4,ars-cross-2,agent,PRESENT,"Matched 4/5 fact terms in final answer (args, pipelinestage, raw_tokens, redirectioninfo).",false
+gold_fact,ars-multi-2-F1,ars-multi-2,standard,PRESENT,"Matched 3/4 fact terms in final answer (g_jobs, jobs, tracks).",false
+gold_fact,ars-multi-2-F2,ars-multi-2,standard,PRESENT,"Matched 3/4 fact terms in final answer (check_background_jobs, prompt, run_shell).",false
+gold_fact,ars-multi-2-F3,ars-multi-2,standard,PRESENT,"Matched 5/7 fact terms in final answer (clears, closes, exit, g_jobs, windows).",false
+gold_fact,ars-multi-2-F1,ars-multi-2,agent,PRESENT,"Matched 3/4 fact terms in final answer (g_jobs, g_next_job_id, jobs).",false
+gold_fact,ars-multi-2-F2,ars-multi-2,agent,PRESENT,"Matched 3/4 fact terms in final answer (check_background_jobs, prompt, run_shell).",false
+claim_support,rtc-local-1-C8,rtc-local-1,agent_verified,SUPPORTED,Likely false downgrade by deterministic symbol/path regex mismatch; verify manually.,false
+claim_support,rtc-local-1-C9,rtc-local-1,agent_verified,SUPPORTED,Likely false downgrade by deterministic symbol/path regex mismatch; verify manually.,false
+claim_support,rtc-local-1-C14,rtc-local-1,agent_verified,SUPPORTED,Likely false downgrade by deterministic symbol/path regex mismatch; verify manually.,false
+claim_support,rtc-local-2-C12,rtc-local-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,rtc-multi-1-C9,rtc-multi-1,agent_verified,CAVEAT,Meta-caveat describing absent evidence flagged UNSUPPORTED due to missing [S#].,false
+claim_support,rtc-multi-1-C13,rtc-multi-1,agent_verified,CAVEAT,Meta-caveat describing absent evidence flagged UNSUPPORTED due to missing [S#].,false
+claim_support,rtc-multi-1-C14,rtc-multi-1,agent_verified,CAVEAT,Meta-caveat describing absent evidence flagged UNSUPPORTED due to missing [S#].,false
+claim_support,rel-local-2-C3,rel-local-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,rel-local-2-C8,rel-local-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,rel-cross-1-C11,rel-cross-1,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,rel-cross-1-C22,rel-cross-1,agent_verified,CAVEAT,Meta-caveat describing absent evidence flagged UNSUPPORTED due to missing [S#].,false
+claim_support,rel-multi-2-C16,rel-multi-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,ars-local-1-C12,ars-local-1,agent_verified,UNSUPPORTED,Provisional alignment with verifier verdict (UNSUPPORTED); confirm against cited span.,false
+claim_support,ars-local-1-C17,ars-local-1,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,ars-local-1-C18,ars-local-1,agent_verified,CAVEAT,Meta-caveat describing absent evidence flagged UNSUPPORTED due to missing [S#].,false
+claim_support,ars-local-2-C8,ars-local-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,ars-local-2-C9,ars-local-2,agent_verified,PARTIALLY_SUPPORTED,Provisional alignment with verifier verdict (PARTIALLY_SUPPORTED); confirm against cited span.,false
+claim_support,ars-cross-2-C1,ars-cross-2,agent_verified,SUPPORTED,Likely false downgrade by deterministic symbol/path regex mismatch; verify manually.,false
+claim_support,ars-cross-2-C17,ars-cross-2,agent_verified,UNSUPPORTED,Provisional alignment with verifier verdict (UNSUPPORTED); confirm against cited span.,false
+claim_support,ars-cross-2-C18,ars-cross-2,agent_verified,UNSUPPORTED,Provisional alignment with verifier verdict (UNSUPPORTED); confirm against cited span.,false
+claim_support,ars-multi-1-C30,ars-multi-1,agent_verified,SUPPORTED,Likely false downgrade by deterministic symbol/path regex mismatch; verify manually.,false

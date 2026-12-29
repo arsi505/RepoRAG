@@ -1,0 +1,267 @@
+question_id,repository,question_type,mode,status,question,gold_facts_count,gold_facts,final_answer,cited_source_ids,gold_fact_hits_csv,claim_labels_csv,failure_category,reviewer_notes
+rtc-local-1,RealTimeCollab,local,standard,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","`JwtAuthGuard` handles Bearer tokens as follows:
+
+1. **Extract from the `Authorization` header**
+   - In `extractTokenFromHeader`, it reads `request.headers.authorization`.
+   - If the header is absent, it returns `undefined`.
+   - Otherwise, it splits the header on a space into `[type, token]` and returns `token` only when `type === 'Bearer'`; otherwise it returns `undefined` [S1].
+   - This means the scheme check is an exact `Bearer` comparison, and a non-Bearer or malformed header does not yield a token.
+
+2. **Reject missing tokens**
+   - In `canActivate`, it obtains the HTTP request via `context.switchToHttp().getRequest<Request>()` and calls `extractTokenFromHeader(request)`.
+   - If no token is extracted, it throws `UnauthorizedException('Missing authentication token')` [S2].
+
+3. **Verify the token**
+   - It calls `jwtService.verifyAsync<{ sub: string; email: string }>(token)` [S2].
+   - The JWT service is configured in `AuthModule` with `secret: validateJwtSecret(process.env.JWT_SECRET)` and `signOptions: { expiresIn: '1d' }` [S3].
+   - If verification throws—for example, because the token is invalid or expired—the guard catches the error and throws `UnauthorizedException('Invalid or expired authentication token')` [S2].
+
+4. **Attach the authenticated user**
+   - On successful verification, the guard sets `request.user` to:
+     ```ts
+     {
+       userId: payload.sub,
+       email: payload.email,
+     }
+     ```
+     [S2].
+   - It then returns `true`, allowing the request to proceed [S2].
+
+The authentication documentation describes the same flow: extract the Bearer token, return `401 Unauthorized` if missing, verify signature and expiration with `JwtService.verifyAsync()`, return `401` if invalid or expired, and attach `{ userId: payload.sub, email: payload.email }` to `request.user` [S4].
+
+The guard is registered and exported by `AuthModule` [S3] and is applied to the `GET /auth/me` route via `@UseGuards(JwtAuthGuard)` [S5].","S1,S2,S3,S4,S5",,,,
+rtc-local-1,RealTimeCollab,local,agent,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","`JwtAuthGuard` handles HTTP requests in `canActivate` by switching the execution context to HTTP and reading the Express request [S2][S4].
+
+**Extraction** — `extractTokenFromHeader` reads `request.headers.authorization` [S3]:
+- If the header is absent, it returns `undefined` [S3].
+- It splits the header with `authorization.split(' ')` and destructures `[type, token]` [S3].
+- It returns `token` only when `type === 'Bearer'`; otherwise it returns `undefined` [S3]. The scheme comparison is case-sensitive in the shown code.
+
+**Validation** — back in `canActivate` [S2]:
+- If no token was extracted, it throws `UnauthorizedException('Missing authentication token')` [S2].
+- Otherwise it calls `this.jwtService.verifyAsync<{ sub: string; email: string }>(token)` using the `JwtService` injected through the constructor [S1][S2][S4].
+- On successful verification, it attaches a `user` object to the request as `{ userId: payload.sub, email: payload.email }` [S2].
+- If verification throws, it catches the error and throws `UnauthorizedException('Invalid or expired authentication token')` [S2].
+- If validation succeeds, it returns `true` [S2].
+
+The guard itself does not decode or check expiration manually; that behavior is delegated to `jwtService.verifyAsync` [S2][S4].","S2,S4,S3,S1",,,,
+rtc-local-1,RealTimeCollab,local,agent_verified,completed,How does JwtAuthGuard extract and validate Bearer tokens for HTTP requests?,4,"Extracts Authorization header and requires 'Bearer <token>' format | Verifies token with jwtService.verifyAsync | Attaches { userId: payload.sub, email: payload.email } to request.user | Throws UnauthorizedException when token is missing or invalid","JwtAuthGuard handles Bearer tokens as follows:
+
+1. **Extract the token from the HTTP request**
+   - `canActivate` gets the Express request via `context.switchToHttp().getRequest<Request>()`. [S2]
+   - `extractTokenFromHeader` reads `request.headers.authorization`. [S3]
+   - If no `authorization` header exists, it returns `undefined`. [S3]
+   - Otherwise, it splits the header on a space: `authorization.split(' ')`, then checks whether the first segment is exactly `'Bearer'`. If so, it returns the second segment as the token; otherwise it returns `undefined`. [S3]
+   - This means the scheme check is case-sensitive and expects the header form `Bearer <token>`. [S3]
+
+2. **Reject missing tokens**
+   - If extraction returns no token, `canActivate` throws `UnauthorizedException('Missing authentication token')`. [S2]
+
+3. **Validate the token**
+   - It calls `this.jwtService.verifyAsync` on the token, expecting a payload containing `sub` and `email`. [S2]
+   - `JwtService` is injected into the guard through its constructor. [S1][S4]
+   - If verification succeeds, the guard attaches an `AuthenticatedUser` to the request as `request.user`, mapping `payload.sub` to `userId` and `payload.email` to `email`. [S2]
+   - It then returns `true`, allowing the request. [S2]
+
+4. **Reject invalid or expired tokens**
+   - If `verifyAsync` throws for any reason, the catch block throws `UnauthorizedException('Invalid or expired authentication token')`. [S2]","S2,S3,S1,S4",,,,
+rel-cross-1,Reloop,cross_file,standard,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"`JwtAuthGuard.canActivate` verifies access tokens and re-checks organization membership as follows [S1]:
+
+1. **Extract the bearer token**  
+   It reads `request.headers.authorization` and requires a value starting with `Bearer `; otherwise it throws `UnauthorizedException` [S1].
+
+2. **Verify the JWT signature/expiry**  
+   It takes the substring after `Bearer `, reads `jwtAccessSecret` from `ConfigService`, and calls `jwtService.verifyAsync<JwtPayload>(token, { secret })`. Any verification failure results in `UnauthorizedException` [S1]. The module configures `JwtModule` with the same `jwtAccessSecret` and registers `JwtAuthGuard` as a provider [S2].
+
+3. **Require an access-token type**  
+   After verification, it checks `payload.type === 'access'`; otherwise it rejects the token [S1].
+
+4. **Query authoritative organization membership**  
+   Rather than trusting organization claims alone, the guard always queries the database with `prismaService.organizationMember.findUnique` using the composite key `{ organizationId: payload.orgId, userId: payload.sub }` [S1]. If no membership record is found, it throws `UnauthorizedException` [S1]. The guard’s constructor injects `JwtService`, `ConfigService`, and `PrismaService` [S5].
+
+5. **Build the authenticated request user**  
+   On success, it sets `request.user` to an `AuthenticatedUser` containing `userId` from `payload.sub`, `email`, `organizationId` from `payload.orgId`, `sessionId`, and `role` taken from the database membership record—not from the token [S1].
+
+The end-to-end tests corroborate the authoritative check: after deleting the user’s `organizationMember` row, a previously issued access token is rejected with `401` when calling `/auth/me` [S3].
+
+One nuance visible in the code: the guard checks that the membership record exists, but the shown query does not check a membership status/active flag [S1].","S1,S2,S5,S3",,,,
+rel-cross-1,Reloop,cross_file,agent,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"## Token extraction and verification
+
+`JwtAuthGuard` is a NestJS `CanActivate` guard whose dependencies, injected in the constructor, are `JwtService`, `ConfigService`, and `PrismaService` [S1][S3].
+
+In `canActivate`, it reads the HTTP request and inspects `request.headers.authorization` [S2]:
+
+1. **Header presence/format** — if the header is absent or does not start with `'Bearer '`, it throws `UnauthorizedException('Missing or invalid Authorization header')` [S2].
+2. **Token extraction** — the token is the remainder of the header after the first 7 characters (`authHeader.substring(7)`) [S2].
+3. **Signature/expiry verification** — it resolves the secret via `configService.get<string>('jwtAccessSecret')` and calls `jwtService.verifyAsync<JwtPayload>(token, { secret })` [S2]. Any error thrown by `verifyAsync` is caught and rethrown as `UnauthorizedException('Invalid or expired access token')` [S2]. Only the `secret` option is shown being passed — no explicit algorithm, issuer, or audience options appear in this code [S2][S3].
+4. **Token type check** — after successful verification, it requires `payload.type === 'access'`, otherwise it throws `UnauthorizedException('Invalid token type')` [S2]. This rejects tokens of other types (e.g., non-access tokens) even if their signature verified.
+
+## Authoritative organization membership check
+
+Rather than trusting organization data embedded in the token, the guard performs a database lookup on every request, per the inline comment `// Always query authoritative database state for organization membership` [S2].
+
+It calls `prismaService.organizationMember.findUnique` with a compound key `organizationId_userId` built from `payload.orgId` and `payload.sub` [S2]:
+
+- If no membership record is returned, it throws `UnauthorizedException('User is not an active member of this organization')` [S2].
+- If a record is found, the user's `role` is taken from `membership.role` (the database row), not from the token [S2].
+
+Note: the only membership condition shown is existence of the `organizationMember` row — no status/active column is inspected in this guard, so the ""active member"" wording comes from the exception message rather than an explicit status predicate in the query [S2].
+
+## Constructing the request user
+
+On success, the guard builds an `AuthenticatedUser` object containing `userId: payload.sub`, `email: payload.email`, `organizationId: payload.orgId`, `sessionId: payload.sessionId`, and `role: membership.role` [S2]. Thus `role` is DB-authoritative while `email`, `orgId`, and `sessionId` are taken directly from the verified token payload (no separate session lookup is visible in this guard) [S2]. Finally, it assigns this object to `request.user` and returns `true` to allow the request [S2].","S1,S3,S2",,,,
+rel-cross-1,Reloop,cross_file,agent_verified,completed,How does JwtAuthGuard verify access tokens and check authoritative organization membership?,4,Requires Bearer token and verifies with jwtService.verifyAsync and jwtAccessSecret | Requires payload.type === 'access' | Queries prismaService.organizationMember.findUnique for organizationId and userId | Throws UnauthorizedException if membership is missing,"`JwtAuthGuard` is constructed with `JwtService`, `ConfigService`, and `PrismaService` [S1]. It reads `request.headers.authorization` [S2][S3], requires a `Bearer ` prefix, and throws `UnauthorizedException('Missing or invalid Authorization header')` when the header is missing or lacks that prefix [S2][S3]. It then strips the `Bearer ` prefix from the token [S2][S3], reads `jwtAccessSecret` from `ConfigService` [S2][S3], and calls `jwtService.verifyAsync<JwtPayload>(token, { secret })` [S2][S3]. If JWT verification fails, it throws `UnauthorizedException('Invalid or expired access token')` [S2][S3].
+
+After verification, the guard requires `payload.type === 'access'` and throws `UnauthorizedException('Invalid token type')` when the payload type is not `'access'` [S2][S3].
+
+For organization membership, based on the available evidence, the guard performs `prismaService.organizationMember.findUnique` using the composite key `{ organizationId: payload.orgId, userId: payload.sub }` [S2][S3]. The claim that it always queries this is only partially supported: the lookup is reached after the header, JWT, and token-type checks, so failed checks throw before the membership query is made [S2][S3].","S1,S2,S3",,,,
+ars-multi-1,ArsiShell,multi_hop,standard,completed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)","## Trace inside `run_shell`
+
+**Setup (before the loop)**
+- `load_history()` loads persistent history from the home directory [S2].
+- State initialized: `line`, `should_exit = false`, `last_exit_code = 0` (the latter is immediately cast to void, i.e., not used) [S2].
+
+**Loop body (`while (!should_exit)`)**
+
+1. **Reap background jobs before the prompt** — `check_background_jobs()` is called at the top of each iteration [S2].
+2. **Show prompt** — prints `""ArsiShell> ""` and flushes stdout [S2].
+3. **Read input** — `std::getline(std::cin, line)`; if the read fails (e.g. EOF), it prints a newline and `break`s out of the loop [S2].
+4. **History expansion** — `expand_history(line, expanded_line, expand_error)` expands `!!` and `!n` (declared in the header) [S2][S5]. On failure the error `""ArsiShell: <error>""` is printed to `std::cerr` and the iteration is skipped with `continue` [S2].
+5. **Tokenization** — `tokenize(expanded_line, raw_tokens, parse_error)` splits the line into command, argument, redirection, and pipe/background operator tokens [S2][S5]. Failure prints the error and `continue`s [S2].
+6. **Empty-input check** — if `raw_tokens` is empty, `continue` (nothing executed or recorded) [S2].
+7. **Record history** — `add_to_history(expanded_line)` adds the expanded command to in-memory history and appends it to the persistent file [S2][S5].
+8. **Background parse** — `parse_background(raw_tokens, is_background, bg_error)` checks for a trailing `&` [S2][S5]. Failure prints the error and `continue`s; if the token list becomes empty, `continue` [S2]. If background was detected, `clean_cmd_line` is derived by stripping at the last `&` and trimming trailing whitespace, so the stored job command line excludes the `&` [S2].
+9. **Pipeline + redirection parse** — `parse_pipeline(raw_tokens, stages, pipe_error)` splits tokens into `PipelineStage` objects and validates redirection rules [S2][S5]. A `PipelineStage` carries `raw_tokens`, cleaned `args`, and a `RedirectionInfo` (`input_file`, `output_file`, `append_output`, `has_input`, `has_output`) [S5]. Per the architecture docs, malformed pipelines such as `| command`, `command |`, and `command | | command` are rejected, input redirection `<` is only permitted on the first stage, output redirection `>`/`>>` only on the final stage, and `parse_redirection()` removes redirection tokens/filenames from the normal argument list and flags missing filenames or conflicting redirections [S3][S5]. Failure prints the error and `continue`s; an empty `stages` list also `continue`s [S2].
+10. **Execution** — `execute_pipeline(stages, is_background, should_exit, clean_cmd_line)` is called and its return value assigned to `last_exit_code` [S2].
+
+**Teardown (after the loop)**
+- `save_history()` persists history [S2].
+- On `_WIN32`, any remaining `HANDLE`s in `g_jobs` are closed with `CloseHandle`, then `g_jobs.clear()` [S2].
+
+## What `execute_pipeline` does with the stages
+
+The supplied excerpt of `execute_pipeline` starts mid-function (it opens with a `continue;` and references variables like `hIn`, `hOut`, and `pipes` that were prepared earlier in code not included), so the platform-specific setup prior to the shown fragment is not fully visible [S4]. What the excerpt directly shows:
+
+**Windows path (`_WIN32`)** [S4]
+- A command line is assembled from `stage.args` using `quote_windows_arg`, and `CreateProcessA` is invoked with `STARTUPINFOA` set to `STARTF_USESTDHANDLES`, stdin/stdout taken from the stage's `hIn`/`hOut`, and stderr inherited from `STD_ERROR_HANDLE`, with handle inheritance enabled (`TRUE`).
+- Parent-side pipe handles are closed as soon as they are no longer needed: the write end of `pipes[i]` after spawning a non-final stage, the read end of `pipes[i-1]` after spawning a non-first stage, and any opened input/output redirection handles. The architecture document explains the rationale — EOF on a pipe only appears once every write handle is closed, so keeping an unused write handle open can leave a reader waiting [S1][S4].
+- Spawn failures are classified: `ERROR_FILE_NOT_FOUND`/`ERROR_PATH_NOT_FOUND` → ""command not found"", `ERROR_ACCESS_DENIED` → ""permission denied"", otherwise a generic failure message; `stage_failed` is set and the loop breaks.
+- If any stage failed, already-spawned children are terminated with `TerminateProcess` and their handles closed, returning 1.
+- Foreground: `WaitForSingleObject(..., INFINITE)` on each child, `GetExitCodeProcess`, closing each handle; the returned code is the last child's exit code [S4].
+- Background: a `Job` is created with `g_next_job_id++`, the spawned PIDs, `raw_cmd_line`, `JobStatus::Running`, `is_pipeline = true`, and the child `process_handles`; it is appended to `g_jobs` and `""[<id>] PIDs ...""` is printed, returning 0 [S4][S5].
+
+**POSIX path (`#else`)** [S4]
+- `num_stages - 1` pipes are created with `pipe(pipefds[k])`; failure prints ""pipe creation failed: <strerror>"" and returns 1 [S4]. The doc notes this matches the POSIX `pipe()` model and that `N` stages require `N - 1` pipes [S1][S3].
+- For each stage, `fork()` is called; on failure the error is printed and `stage_failed` set.
+- In the child (`pid == 0`):
+  - stdin: if stage 0, and it has input redirection, `open` the file `O_RDONLY`, `dup2` to `STDIN_FILENO`, and close the fd (error → message and `_exit(1)`); otherwise `dup2(pipefds[i-1][0], STDIN_FILENO)`.
+  - stdout: if the final stage, and it has output redirection, `open` with `O_WRONLY | O_CREAT` plus `O_APPEND` for append or `O_TRUNC` otherwise (mode 0644), `dup2` to `STDOUT_FILENO`, close (error → `_exit(1)`); otherwise `dup2(pipefds[i][1], STDOUT_FILENO)`.
+  - All pipe fds are then closed in the child (`close(pipefds[k][0]); close(pipefds[k][1])`) [S4].
+  - Some built-ins are handled directly in the child: `echo`, `pwd`, `history`, `help`, `jobs` (which calls `builtin_jobs()`); `cd`, `exit`, `kill`, `fg`, and `bg` simply `_exit(0)` in the child [S4]. The header declares a separate `execute_builtin(...)` taking `should_exit`, `exit_code`, and the `RedirectionInfo` [S5], and the docs state built-ins like `cd`, `exit`, `history`, `jobs`, `fg`, `bg`, `kill` are handled differently because they need access to shell state (e.g. `cd` must change the shell's own working directory) [S3]; where `execute_builtin` is invoked in the parent portion of `execute_pipeline` is not shown in the supplied excerpt [S4].
+  - Otherwise the child builds an `argv` vector from `stage.args`, calls `execvp`, and on failure prints ""ArsiShell: command not found: <cmd>"" and `_exit(127)` [S4].
+- In the parent branch, the child PID is appended to `pids` [S4].
+
+**Not covered by the supplied evidence**
+- The full opening of `execute_pipeline` (pipe array setup on Windows, redirection handling prior to the shown Windows loop, built-in dispatch in the parent, and POSIX parent-side wait/exit-code and background-job handling after the `pids.push_back(pid)` line) is not in the provided snippets [S4].
+- The bodies of `tokenize`, `parse_background`, `expand_history`, and `parse_pipeline` are not shown; only their declarations [S5] and prose descriptions [S3] are available.","S2,S5,S3,S4,S1",,,,
+ars-multi-1,ArsiShell,multi_hop,agent,completed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)","## `run_shell` command-processing pipeline
+
+### 1. Shell startup (before the loop)
+`run_shell` first calls `load_history()` to load persistent history, then initializes `line`, `should_exit = false`, and `last_exit_code` [S3].
+
+### 2. Loop condition and prompt
+The REPL runs `while (!should_exit)`. Each iteration does, in order:
+
+1. `check_background_jobs()` — reap completed background jobs **before** showing the prompt [S3].
+2. Print `""ArsiShell> ""` and flush [S3].
+3. Read a line with `std::getline(std::cin, line)`; on failure it prints a newline and breaks out of the loop [S3].
+
+### 3. History expansion → tokenization → empty check
+4. `expand_history(line, expanded_line, expand_error)` — expands `!!` and `!n` operators [S3]; the header documents this as ""Expands history operators (!! and !n)"" [S7]. On error, prints `""ArsiShell: "" << expand_error` and `continue`s [S3].
+5. `tokenize(expanded_line, raw_tokens, parse_error)` — produces raw tokens; error → message and `continue` [S3]. The header describes it as tokenizing into ""command, argument, redirection, and pipe/background operator tokens"" [S7].
+6. If `raw_tokens` is empty, the iteration is skipped (no history entry, no execution) [S3].
+7. Only after that emptiness check is the expanded line committed with `add_to_history(expanded_line)` [S3].
+
+### 4. Background-operator parsing
+8. `parse_background(raw_tokens, is_background, bg_error)` — on error, print and `continue`. `raw_tokens` is checked for emptiness again afterwards [S3]. The header describes this as ""Checks if the command should execute in the background (&)"" [S7].
+
+If `is_background` is true, `clean_cmd_line` is derived from `expanded_line` by finding the **last** `&`, truncating there, and trimming trailing whitespace (`"" \t\r\n""`). Otherwise `clean_cmd_line` is just `expanded_line` [S3]. This cleaned string is what gets passed to `execute_pipeline` and stored in job records as `job.command_line` [S3, S2, S4].
+
+### 5. Pipeline parsing
+9. `parse_pipeline(raw_tokens, stages, pipe_error)` — error → print and `continue`; an empty `stages` vector also causes `continue` [S3]. The header says this ""Splits tokens into pipeline stages and validates redirection rules"" [S7]. Each `PipelineStage` carries `raw_tokens`, `args` (""Command name and clean arguments""), and a `RedirectionInfo` with `input_file`, `output_file`, `append_output`, `has_input`, `has_output` [S7].
+
+### 6. Execution
+10. `last_exit_code = execute_pipeline(stages, is_background, should_exit, clean_cmd_line)` [S3]. `should_exit` is passed by reference, so a builtin `exit` can terminate the loop [S3, S8].
+
+### 7. Shutdown
+After the loop ends: `save_history()`. On `_WIN32`, all remaining background process handles in `g_jobs` are closed; then `g_jobs.clear()` for all platforms [S3].
+
+---
+
+## Inside `execute_pipeline`
+
+`execute_pipeline(stages, is_background, should_exit, raw_cmd_line)` begins by returning `0` if `num_stages == 0` [S1], and was retrieved as ""Executes an N-stage pipeline of commands connected via pipes (foreground or background)"" [S9].
+
+### Single-stage fast path
+If `num_stages == 1`:
+- `cd` or `exit` in the background emits a note that it ""has no effect on parent shell"" and returns `0` [S1].
+- It tries `execute_builtin(stages[0].args, should_exit, exit_code, stages[0].redir)`; if handled, it returns `exit_code` (printing `[background task finished]` when backgrounded and the command is `echo`, `pwd`, `history`, `help`, or `jobs`) [S1].
+- Otherwise it delegates to `execute_external(stages[0].args, stages[0].redir, is_background, raw_cmd_line)` [S1].
+
+### Multi-stage path (`_WIN32`)
+- Creates `num_stages - 1` anonymous pipes via `CreatePipe` with an inheritable `SECURITY_ATTRIBUTES`, then clears `HANDLE_FLAG_INHERIT` on each read/write end [S1]. A scope-guard `PipeCleanupGuard` closes all pipe handles on scope exit [S1].
+- For each stage `i`, it selects stdin: `i == 0` uses the `<` file if `redir.has_input` (existence-checked first, opened with `CreateFileA`), otherwise `STD_INPUT_HANDLE`; later stages use `pipes[i-1].hRead` with inheritance re-enabled [S1]. Stdout is symmetric: the last stage uses the `>`/`>>` file (`CREATE_ALWAYS` vs `OPEN_ALWAYS` plus `SetFilePointer(..., FILE_END)` for append), otherwise `STD_OUTPUT_HANDLE`; earlier stages use `pipes[i].hWrite` [S1].
+- Pipeline-emulated builtins: for `echo`, `pwd`, `history`, `help`, `jobs` it builds an output string and writes it with `WriteFile(hOut, ...)`, then closes used ends and continues [S1].
+- `cd`, `exit`, `kill`, `fg`, `bg` inside a pipeline print a note that they have no effect on the parent shell, close handles, and continue [S1, S2].
+- Otherwise it reconstructs a command line with `quote_windows_arg`, sets up `STARTUPINFOA` with `STARTF_USESTDHANDLES` (stdio = `hIn`/`hOut`/error handle), and calls `CreateProcessA` [S2]. It then closes the pipe ends it no longer needs plus any opened redirection files [S2].
+- If creation fails, it maps the error to ""command not found"", ""permission denied"", or a generic message, sets `stage_failed`, and breaks [S2].
+- On `stage_failed`, all previously spawned children are terminated and the function returns `1` [S2].
+- Foreground: wait on every child, capture the last exit code as `final_exit_code`, and return it [S2].
+- Background: builds a `Job` with sequential `job_id`, all PIDs, `command_line = raw_cmd_line`, `status = Running`, `is_pipeline = true`, stores the process handles, appends to `g_jobs`, prints `[job_id] PIDs ...`, and returns `0` [S2].
+
+### Multi-stage path (POSIX `#else`)
+- Creates `num_stages - 1` pipes with `pipe()`; failure prints `strerror(errno)` and returns `1` [S2].
+- For each stage it `fork`s; failure sets `stage_failed` and breaks [S2].
+- In the child: stage 0 applies `<` redirection or inherits stdin; later stages `dup2(pipefds[i-1][0], STDIN_FILENO)`. Last stage applies `>`/`>>` via `open(..., O_WRONLY|O_CREAT|(O_APPEND|O_TRUNC), 0644)` + `dup2`; earlier stages `dup2(pipefds[i][1], STDOUT_FILENO)`. All pipe fds are then closed [S2].
+- Builtins are emulated in the child: `echo`, `pwd`, `history`, `help`, `jobs` (via `builtin_jobs()`) write to stdout and `_exit(0)`; `cd`, `exit`, `kill`, `fg`, `bg` just `_exit(0)` [S2].
+- Externals build `argv` from `stage.args`, `execvp`, and on failure print ""command not found"" and `_exit(127)` [S2].
+- In the parent, child PIDs are collected; pipe ends are closed [S2, S4]. If `stage_failed`, all spawned PIDs are `SIGTERM`ed and reaped, returning `1` [S4].
+- Foreground: `waitpid` on each child, keeping the last status; returns `WEXITSTATUS(last_status)` if `WIFEXITED`, else `0` [S4].
+- Background: same `Job` construction as Windows (minus process handles) and `[job_id] PIDs ...` announcement, returning `0` [S4].
+
+### Related single-command execution
+When `execute_pipeline` delegates to `execute_external`, that function applies `RedirectionInfo` on both platforms: on Windows it opens input/output handles with `CreateFileA` and passes them via `STARTF_USESTDHANDLES` when `needs_handles`, then `CreateProcessA`, waits or registers a `Job` with `is_pipeline = false` [S5]; on POSIX it `fork`s, applies `<`/`>` redirection with `dup2`, runs `execvp`, and waits (`128 + WTERMSIG` for signaled children) or registers a `Job` [S5, S6].
+
+### Note on what is not shown
+The bodies of `tokenize`, `expand_history`, `parse_background`, `parse_pipeline`, `add_to_history`, and `execute_builtin` are not in the supplied evidence, so this trace covers only their call sites, ordering, and declared roles [S3, S7].","S3,S7,S1,S9,S2,S4,S5",,,,
+ars-multi-1,ArsiShell,multi_hop,agent_verified,verification_failed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)","## Trace of `run_shell` command processing
+
+All steps below are from `run_shell` in `src/shell.cpp` [S1]. Note that the bodies of the called helpers (`expand_history`, `tokenize`, `parse_background`, `parse_pipeline`, `execute_pipeline`) are not in the supplied evidence, so only the call sequence and how `run_shell` handles their results can be stated.
+
+### Setup (before the REPL loop)
+- `load_history()` is called to load persistent history from the home directory [S1].
+- Local state: `std::string line`, `bool should_exit = false`, `int last_exit_code = 0` (immediately cast to `void`, so it is not read inside the loop) [S1].
+- Main loop condition: `while (!should_exit)` [S1].
+
+### Per-iteration pipeline
+
+1. **Background job reap** — `check_background_jobs()` runs before the prompt is displayed [S1].
+2. **Prompt** — prints `""ArsiShell> ""` and flushes `std::cout` [S1].
+3. **Read input** — `std::getline(std::cin, line)`; if it fails (e.g. EOF), a newline is printed and the loop `break`s [S1].
+4. **History expansion** — `expand_history(line, expanded_line, expand_error)` expands `!!` and `!n` operators into `expanded_line`. On failure, the error is printed to `std::cerr` and the iteration is skipped via `continue` [S1].
+5. **Tokenization** — `tokenize(expanded_line, raw_tokens, parse_error)` produces the token vector. On failure: error to `std::cerr` and `continue` [S1].
+6. **Empty-input guard** — if `raw_tokens.empty()`, `continue` [S1].
+7. **History recording** — `add_to_history(expanded_line)` stores the *expanded* line. This happens before background-operator parsing, so a line is recorded even if `parse_background` later rejects it [S1].
+8. **Background operator (`&`) parsing** — `parse_background(raw_tokens, is_background, bg_error)` sets `is_background`. On failure: error to `std::cerr` and `continue` [S1].
+   - `raw_tokens` is re-checked for emptiness after this call, and the loop `continue`s if empty — consistent with `parse_background` consuming the `&` token from `raw_tokens`, though the helper's body is not shown [S1].
+   - `clean_cmd_line` is initialized to `expanded_line`; if `is_background`, the substring after the last `&` is removed and trailing whitespace (`"" \t\r\n""`) is trimmed [S1].
+9. **Pipeline/redirection parsing** — `parse_pipeline(raw_tokens, stages, pipe_error)` fills `std::vector<PipelineStage> stages`. On failure: error to `std::cerr` and `continue`; if `stages.empty()`, also `continue` [S1].
+10. **Execution** — `last_exit_code = execute_pipeline(stages, is_background, should_exit, clean_cmd_line)`. `should_exit` is passed by reference, so `execute_pipeline` can terminate the loop; the returned exit code is stored but unused elsewhere in `run_shell` [S1].
+
+### Teardown (after the loop)
+- `save_history()` persists history [S1].
+- Under `_WIN32`, each remaining handle in `g_jobs[i].process_handles` is closed and the handle list cleared [S1].
+- `g_jobs.clear()` runs unconditionally [S1].
+
+### Summary of control flow
+`getline` → `expand_history` → `tokenize` → empty check → `add_to_history` → `parse_background` → build `clean_cmd_line` → `parse_pipeline` → `execute_pipeline`, with each parse/expand failure short-circuiting the iteration via `continue` after printing to `std::cerr` [S1].",S1,,,,

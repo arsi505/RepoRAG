@@ -211,6 +211,7 @@ describe("RepoRAG v2 workbench", () => {
     expect(JSON.parse(options.body as string)).toEqual({
       repository: "D:\\Masters-Projects\\RealTimeCollab",
       question: "Where is JWT authentication enforced?",
+      mode: "standard",
       retrieval_method: "hybrid",
       evidence_scope: "code",
       provider: "deepseek",
@@ -421,5 +422,119 @@ describe("RepoRAG v2 workbench", () => {
     fireEvent.click(citedOption);
     fireEvent.click(screen.getByRole("button", { name: "Copy source" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(answerResponse.sources[1].content));
+  });
+
+  it("submits agent mode and renders exploration trace", async () => {
+    const agentResponse: QaResponse = {
+      ...answerResponse,
+      mode: "agent",
+      status: "completed",
+      agent_trace: {
+        stopping_reason: "final_answer",
+        status: "completed",
+        llm_calls: 2,
+        tool_calls: 1,
+        total_latency_seconds: 1.2,
+        steps: [
+          {
+            step_number: 1,
+            action_type: "tool_call",
+            tool_name: "search_chunks",
+            arguments: { query: "JWT" },
+            tool_success: true,
+            observation_summary: "search_chunks returned 1 hit",
+            new_evidence_ids: ["S2"],
+            latency_seconds: 0.4,
+          },
+        ],
+      },
+      verification: null,
+    };
+    fetchMock.mockResolvedValueOnce(healthResponse).mockResolvedValueOnce(jsonResponse(agentResponse));
+    render(<RepoRagApp />);
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText("Execution mode"), { target: { value: "agent" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ask RepoRAG/ }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(options.body as string).mode).toBe("agent");
+
+    const trace = await screen.findByLabelText("Agent exploration trace");
+    expect(trace).toHaveTextContent("1 tool call");
+    expect(trace).toHaveTextContent("Step 1: search_chunks");
+    expect(trace).toHaveTextContent("search_chunks returned 1 hit");
+  });
+
+  it("submits agent_verified mode and renders verification summary, revision, and abstention", async () => {
+    const verifiedResponse: QaResponse = {
+      ...answerResponse,
+      mode: "agent_verified",
+      status: "abstained",
+      answer: "I don't have enough verified repository evidence to answer that confidently.",
+      citations_valid: false,
+      cited_source_ids: [],
+      agent_trace: {
+        stopping_reason: "final_answer",
+        status: "completed",
+        llm_calls: 2,
+        tool_calls: 1,
+        total_latency_seconds: 1.0,
+        steps: [],
+      },
+      verification: {
+        verification_status: "abstained",
+        total_claims: 2,
+        supported_count: 0,
+        partially_supported_count: 1,
+        unsupported_count: 1,
+        revised: true,
+        abstained: true,
+        unverified_reason: null,
+        claims: [
+          {
+            claim_id: "C1",
+            claim_text: "Partial claim [S2].",
+            cited_source_ids: ["S2"],
+            evidence_spans: ["S2: backend/src/auth/guards/jwt-auth.guard.ts:19-42"],
+            status: "PARTIALLY_SUPPORTED",
+            explanation: "Scope is broader than evidence.",
+            has_provenance_mismatch: false,
+            unmatched_files: [],
+            unmatched_symbols: [],
+            mismatched_line_ranges: [],
+          },
+          {
+            claim_id: "C2",
+            claim_text: "Unsupported claim [S2].",
+            cited_source_ids: ["S2"],
+            evidence_spans: ["S2: backend/src/auth/guards/jwt-auth.guard.ts:19-42"],
+            status: "UNSUPPORTED",
+            explanation: "Not present in S2.",
+            has_provenance_mismatch: true,
+            unmatched_files: ["src/missing.ts"],
+            unmatched_symbols: [],
+            mismatched_line_ranges: [],
+          },
+        ],
+      },
+    };
+    fetchMock.mockResolvedValueOnce(healthResponse).mockResolvedValueOnce(jsonResponse(verifiedResponse));
+    render(<RepoRagApp />);
+    fillRequiredFields();
+    fireEvent.change(screen.getByLabelText("Execution mode"), { target: { value: "agent_verified" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ask RepoRAG/ }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(options.body as string).mode).toBe("agent_verified");
+
+    const summary = await screen.findByLabelText("Verification summary");
+    expect(summary).toHaveTextContent("Revised after verification");
+    expect(summary).toHaveTextContent("Abstained due to insufficient verified evidence");
+    expect(summary).toHaveTextContent("0 supported");
+    expect(summary).toHaveTextContent("1 partially supported");
+    expect(summary).toHaveTextContent("1 unsupported");
+    expect(summary).toHaveTextContent("Inspect 2 verified claims");
   });
 });

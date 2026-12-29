@@ -13,6 +13,7 @@ import {
   askRepository,
   checkHealth,
   type EvidenceScope,
+  type ExecutionMode,
   type Provider,
   type QaRequest,
   type QaResponse,
@@ -97,6 +98,7 @@ export function RepoRagApp() {
   const [health, setHealth] = useState<HealthState>("checking");
   const [repository, setRepository] = useState("");
   const [question, setQuestion] = useState("");
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("standard");
   const [retrievalMethod, setRetrievalMethod] = useState<RetrievalMethod>("hybrid");
   const [evidenceScope, setEvidenceScope] = useState<EvidenceScope>("all");
   const [provider, setProvider] = useState<Provider>("deepseek");
@@ -166,6 +168,7 @@ export function RepoRagApp() {
     const request: QaRequest = {
       repository,
       question,
+      mode: executionMode,
       retrieval_method: retrievalMethod,
       evidence_scope: evidenceScope,
       provider,
@@ -214,6 +217,7 @@ export function RepoRagApp() {
       <form onSubmit={submit} className="workspace-grid">
         <ConfigurationPanel
           repository={repository}
+          executionMode={executionMode}
           retrievalMethod={retrievalMethod}
           evidenceScope={evidenceScope}
           provider={provider}
@@ -222,6 +226,7 @@ export function RepoRagApp() {
           advancedOpen={advancedOpen}
           configOpen={configOpen}
           onRepositoryChange={setRepository}
+          onExecutionModeChange={setExecutionMode}
           onRetrievalMethodChange={setRetrievalMethod}
           onEvidenceScopeChange={setEvidenceScope}
           onProviderChange={setProvider}

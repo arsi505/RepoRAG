@@ -1,0 +1,135 @@
+{
+  "source_experiment": "results\\experiment_v1\\runs.jsonl",
+  "benchmark_path": "evaluation\\benchmark_v1.jsonl",
+  "benchmark_sha256": "8bb32e4e29a574e34c8793b9c1b6b6fe83af19a815b6fff57aed0d636985dfb3",
+  "protocol_version": "reporag-eval-runner-v3",
+  "verification_version": "reporag-verify-v3",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "max_output_tokens": 4096,
+  "timeout_seconds": 60.0,
+  "max_retries": 0,
+  "billing_failed_run_count": 13,
+  "estimated_llm_calls_to_recover": 74,
+  "estimated_tokens_to_recover": 120000,
+  "recommended_output_dir": "results/experiment_v1_recovery",
+  "runs_to_recover": [
+    {
+      "question_id": "ars-local-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent_verified",
+      "original_status": "verification_failed",
+      "original_error": "Claim verification batch starting at C13 failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "standard",
+      "original_status": "failed",
+      "original_error": "QAServiceError: Generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent_verified",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "standard",
+      "original_status": "failed",
+      "original_error": "QAServiceError: Generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-cross-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent_verified",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "standard",
+      "original_status": "failed",
+      "original_error": "QAServiceError: Generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-1",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent_verified",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "standard",
+      "original_status": "failed",
+      "original_error": "QAServiceError: Generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    },
+    {
+      "question_id": "ars-multi-2",
+      "repository": "ArsiShell",
+      "commit_hash": "3ddf79fdbbf90cbdb5babf1e9905089fade9d9a9",
+      "mode": "agent_verified",
+      "original_status": "failed",
+      "original_error": "AgentControllerError: Agent planner generation failed: DeepSeek account has insufficient balance",
+      "recoverable_without_config_change": true
+    }
+  ]
+}

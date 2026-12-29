@@ -1,0 +1,4 @@
+mode,total_runs,completed_runs,abstained_runs,failed_runs,completion_rate,abstention_rate,error_rate,citation_validity_rate,mean_gold_file_recall,mean_gold_span_recall,mean_latency_seconds,median_latency_seconds,mean_llm_calls,mean_tool_calls,measured_token_runs,mean_total_tokens,median_total_tokens,revised_rate
+standard,3,2,0,1,0.6667,0.0,0.3333,0.6667,0.6667,0.6667,9.6811,10.6675,0.6667,0.0,2,2435.5,2435.5,0.0
+agent,3,3,0,0,1.0,0.0,0.0,1.0,1.0,0.7778,12.1685,11.798,7.0,4.0,3,7435.67,8342.0,0.0
+agent_verified,3,0,0,3,0.0,0.0,1.0,0.0,0.0,0.0,213.0507,20.1076,4.0,2.3333,2,10618.0,10618.0,0.0

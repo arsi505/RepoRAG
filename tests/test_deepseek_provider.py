@@ -164,6 +164,51 @@ class DeepSeekProviderOfflineTests(unittest.TestCase):
         stdout.reconfigure.assert_called_once_with(encoding="utf-8")
         stderr.reconfigure.assert_called_once_with(encoding="utf-8")
 
+    def test_timeout_max_retries_incomplete_empty_and_missing_usage(self) -> None:
+        from openai import APITimeoutError
+
+        factory = RecordingFactory()
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "unit-test-key"}, clear=True):
+            DeepSeekProvider(
+                max_output_tokens=4096,
+                reasoning_effort="none",
+                client_factory=factory,
+            ).generate("inst", "inp")
+        self.assertEqual(factory.calls[0]["timeout"], 60.0)
+        self.assertEqual(factory.calls[0]["max_retries"], 0)
+        self.assertEqual(factory.responses.calls[0]["max_output_tokens"], 4096)
+        self.assertEqual(factory.responses.calls[0]["reasoning"], {"effort": "none"})
+
+        # Mocked timeout raises GenerationError without exposing key.
+        timeout_factory = RecordingFactory(
+            RecordingResponses(error=APITimeoutError(request=Mock()))
+        )
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "unit-test-key"}, clear=True):
+            with self.assertRaisesRegex(GenerationError, "timed out"):
+                DeepSeekProvider(client_factory=timeout_factory).generate("inst", "inp")
+
+        # Incomplete due to max_output_tokens raises actionable GenerationError.
+        inc_resp = Response(text="partial", status="incomplete")
+        inc_resp.incomplete_details = SimpleNamespace(reason="max_output_tokens")
+        inc_factory = RecordingFactory(RecordingResponses(response=inc_resp))
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "unit-test-key"}, clear=True):
+            with self.assertRaisesRegex(GenerationError, "output-token limit"):
+                DeepSeekProvider(client_factory=inc_factory).generate("inst", "inp")
+
+        # Empty response raises GenerationError.
+        empty_factory = RecordingFactory(RecordingResponses(response=Response(text="   ")))
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "unit-test-key"}, clear=True):
+            with self.assertRaisesRegex(GenerationError, "empty text"):
+                DeepSeekProvider(client_factory=empty_factory).generate("inst", "inp")
+
+        # Missing usage metadata returns usage=None cleanly.
+        no_usage_resp = Response(text="Valid [S1].")
+        no_usage_resp.usage = None
+        no_usage_factory = RecordingFactory(RecordingResponses(response=no_usage_resp))
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "unit-test-key"}, clear=True):
+            res = DeepSeekProvider(client_factory=no_usage_factory).generate("inst", "inp")
+        self.assertIsNone(res.usage)
+
 
 if __name__ == "__main__":
     unittest.main()

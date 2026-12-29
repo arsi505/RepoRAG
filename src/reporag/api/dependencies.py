@@ -1,10 +1,24 @@
-"""Thin dependency boundary between HTTP handling and existing RepoRAG Q&A."""
+"""Thin dependency boundary between HTTP handling and RepoRAG QA modes."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Union
 
+from reporag.agent import (
+    AgentConfig,
+    AgentControllerError,
+    AgentQAResult,
+    DEFAULT_VERIFICATION_CONFIG,
+    EvidenceStore,
+    RepositoryExplorer,
+    RepositorySnapshotError,
+    ToolSecurityError,
+    VerifiedAgentQAResult,
+    run_agent_qa,
+    run_verified_agent_qa,
+)
 from reporag.chunking.writer import chunk_filename
 from reporag.embeddings.index import IndexErrorBase, load_index as load_vector
 from reporag.generation.environment import load_local_environment
@@ -14,10 +28,13 @@ from reporag.qa.cli import create_generator
 from reporag.qa.config import DEFAULT_QA_CONFIG, model_for_provider
 from reporag.qa.models import QAResult
 from reporag.qa.retrieval import RepositoryRetriever
-from reporag.qa.service import answer_question
+from reporag.qa.service import QAServiceError, answer_question
 from reporag.retrieval.hybrid import HybridCompatibilityError
 
 from .schemas import QARequest
+
+
+QAExecutionResult = Union[QAResult, AgentQAResult, VerifiedAgentQAResult]
 
 
 class APIRequestError(RuntimeError):
@@ -36,7 +53,7 @@ class RepositoryQAExecutor:
     bm25_root: Path = Path("data/bm25")
     model_cache: Path = Path("data/model_cache")
 
-    def execute(self, request: QARequest) -> QAResult:
+    def execute(self, request: QARequest) -> QAExecutionResult:
         repository_path = Path(request.repository).expanduser().resolve()
         if not repository_path.is_dir():
             raise APIRequestError(
@@ -92,37 +109,76 @@ class RepositoryQAExecutor:
 
         load_local_environment()
         model = model_for_provider(request.provider)
-        config = replace(
-            DEFAULT_QA_CONFIG,
-            default_retrieval_method=request.retrieval_method,
-            default_context_k=request.context_k,
-            evidence_scope=request.evidence_scope,
-            generation_provider=request.provider,
-            generation_model=model,
-            max_output_tokens=request.max_output_tokens,
-        )
         generator = create_generator(
             request.provider,
             dry_run=False,
             max_output_tokens=request.max_output_tokens,
         )
-        result = answer_question(
-            request.question,
-            retriever,
-            generator,
-            retrieval_method=request.retrieval_method,
-            context_k=request.context_k,
-            config=config,
-            generation_provider=request.provider,
-            generation_model=model,
-        )
-        if not result.evidence:
-            raise APIRequestError(
-                404,
-                "no_evidence",
-                "No repository evidence matched the request.",
+
+        if request.mode == "standard":
+            config = replace(
+                DEFAULT_QA_CONFIG,
+                default_retrieval_method=request.retrieval_method,
+                default_context_k=request.context_k,
+                evidence_scope=request.evidence_scope,
+                generation_provider=request.provider,
+                generation_model=model,
+                max_output_tokens=request.max_output_tokens,
             )
-        return result
+            result = answer_question(
+                request.question,
+                retriever,
+                generator,
+                retrieval_method=request.retrieval_method,
+                context_k=request.context_k,
+                config=config,
+                generation_provider=request.provider,
+                generation_model=model,
+            )
+            if not result.evidence:
+                raise APIRequestError(
+                    404,
+                    "no_evidence",
+                    "No repository evidence matched the request.",
+                )
+            return result
+
+        try:
+            explorer = RepositoryExplorer(
+                repository_path,
+                retriever,
+                expected_repository=vector.metadata.repository,
+                expected_commit_hash=vector.metadata.commit_hash,
+                evidence_store=EvidenceStore(),
+            )
+        except (RepositorySnapshotError, ToolSecurityError) as exc:
+            raise APIRequestError(
+                409,
+                "incompatible_artifacts",
+                "Repository snapshot validation failed for exploration.",
+            ) from exc
+
+        agent_config = AgentConfig(
+            default_retrieval_method=request.retrieval_method,
+            evidence_scope=request.evidence_scope,
+        )
+        try:
+            if request.mode == "agent":
+                return run_agent_qa(
+                    request.question,
+                    explorer,
+                    generator,
+                    config=agent_config,
+                )
+            return run_verified_agent_qa(
+                request.question,
+                explorer,
+                generator,
+                agent_config=agent_config,
+                verification_config=DEFAULT_VERIFICATION_CONFIG,
+            )
+        except AgentControllerError as exc:
+            raise QAServiceError(str(exc)) from exc
 
 
 def get_qa_executor() -> RepositoryQAExecutor:

@@ -1,0 +1,359 @@
+question_id,repository,question_type,mode,status,question,gold_facts_count,gold_facts,final_answer,cited_source_ids,gold_fact_hits_csv,claim_labels_csv,failure_category,reviewer_notes
+ars-local-2,ArsiShell,local,agent_verified,completed,How does expand_history resolve !! and !n history expressions?,3,Resolves '!!' to g_history.back() or '!!: event not found' | Resolves '!n' as 1-based index into g_history | Rejects non-digit '!n' (other than '!=') or out-of-range indices with event not found,"`expand_history` runs on the whole input line before tokenization and parsing [S2, S4, S7]. It first trims leading and trailing whitespace into `trimmed` [S1]; an empty or whitespace-only line passes through unchanged [S1].
+
+For `!!`:
+- It is recognized only when the entire trimmed line is exactly `!!` [S1].
+- If `g_history` is empty, it returns `false` with `""!!: event not found""` [S1].
+- Otherwise, `expanded_line` is set to `g_history.back()`, the most recent history entry, and that expanded command is echoed to `std::cout` [S1].
+- The documentation confirms that `!!` repeats the previous command [S7].
+
+For `!n`:
+- Based on the available evidence, if the trimmed line starts with `!` and its second character is not `=`, `expand_history` enters a numeric-remainder path; exact `!!` is handled earlier, and non-digit remainders are rejected rather than treated as valid indices [S1].
+- Based on the available evidence, the remainder must consist entirely of digits; otherwise it fails with `""<expression>: event not found""` [S1]. However, the empty-remainder case is not actually reached: a lone `!` does not enter this branch and passes through unchanged [S1].
+- The numeric remainder is converted with `std::stoul` [S1].
+- `!n` uses 1-based indexing [S1]. If `1 <= n <= g_history.size()`, `expanded_line` is set to `g_history[n - 1]` and echoed [S1].
+- If `n` is out of range or conversion throws, it returns `false` with `""<expression>: event not found""` [S1].
+- The documentation confirms that `!n` loads command number `n` from command history [S7].
+
+History entries are loaded at startup and maintained in memory [S4, S5]. After successful expansion, the expanded command is tokenized and added to history [S3, S4]. The recalled command then goes through the normal parser [S7] and can itself contain pipes, redirection, or background execution [S7].","S1,S7",,,,
+ars-cross-1,ArsiShell,cross_file,standard,completed,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,"**Declaration:** In `src/shell.h`, `MAX_HISTORY_SIZE` is declared as a constant:
+
+```cpp
+// Maximum number of entries retained in command history
+constexpr size_t MAX_HISTORY_SIZE = 1000;
+```
+
+That is a `constexpr size_t` set to 1000 [S3].
+
+**Enforcement when loading (`load_history`):** `load_history()` clears `g_history`, opens the history file, and reads it line by line, trimming whitespace and skipping blank lines. Before each push, it checks:
+
+```cpp
+if (g_history.size() >= MAX_HISTORY_SIZE) {
+    g_history.erase(g_history.begin());
+}
+g_history.push_back(trimmed);
+```
+
+So it keeps at most 1000 entries in memory, evicting the oldest entry (`begin()`) when the limit is reached [S1].
+
+**Enforcement when appending (`add_to_history`):** `add_to_history()` trims the command and returns early if it is blank. It applies the same size check and oldest-entry eviction before pushing into `g_history`. It then opens the history file in append mode (`std::ios::app`) and writes the trimmed command plus a newline [S2].
+
+**Path:** The history file is `~/.arsishell_history` (using `USERPROFILE` on Windows, `HOME` elsewhere), falling back to `.arsishell_history` if the environment variable is unavailable [S4].
+
+**Important nuance supported by the evidence:** the cap is enforced on the in-memory `g_history` vector in both functions; the append path only appends to disk and does not rewrite or truncate the file [S2]. Therefore the on-disk history file can contain more than 1000 lines, while `load_history()` limits how many entries are retained in `g_history` [S1][S2].","S3,S1,S2,S4",,,,
+ars-cross-1,ArsiShell,cross_file,agent,budget_exhausted,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,"`MAX_HISTORY_SIZE` is declared in `src/shell.h` as a compile-time constant:
+
+- `constexpr size_t MAX_HISTORY_SIZE = 1000;` with the comment “Maximum number of entries retained in command history” [S4].
+
+It is enforced in memory by evicting the oldest entry before adding a new one:
+
+- In `load_history()`, each non-empty trimmed line from the history file is added to `g_history`; if `g_history.size() >= MAX_HISTORY_SIZE`, it erases `g_history.begin()` first [S1]. Thus loading keeps only the most recent 1000 entries in memory.
+- In `add_to_history()`, the command is trimmed, the same eviction check runs, and the command is pushed to `g_history` [S2]. It then appends the trimmed command to the history file path returned by `get_history_file_path()` [S2][S3].
+
+Importantly, the append path does not cap the file: `add_to_history()` appends to the file whenever it opens successfully [S2], so the persistent `.arsishell_history` file can contain more than `MAX_HISTORY_SIZE` entries. `save_history()` later truncates the file and writes only the current in-memory `g_history` entries [S5].","S4,S1,S2,S3,S5",,,,
+ars-cross-1,ArsiShell,cross_file,agent_verified,completed,How is MAX_HISTORY_SIZE declared and enforced when loading and appending commands to .arsishell_history?,3,MAX_HISTORY_SIZE = 1000 in src/shell.h | load_history and add_to_history erase g_history.begin() when size >= MAX_HISTORY_SIZE | Persists to '.arsishell_history' under USERPROFILE/HOME,"**Declaration**
+
+`MAX_HISTORY_SIZE` is a compile-time constant defined in `src/shell.h` as `constexpr size_t MAX_HISTORY_SIZE = 1000;`, described in the header as the ""Maximum number of entries retained in command history"" [S2]. Because it is declared at namespace scope in the header, it is visible to the history functions in `src/shell.cpp`, which is where it is used [S1][S2].
+
+**Enforcement when loading (`load_history`)**
+
+- The in-memory vector `g_history` is cleared, then the file at `get_history_file_path()` — `$HOME/.arsishell_history` on non-Windows, `%USERPROFILE%\.arsishell_history` on Windows, falling back to a relative `.arsishell_history` if the environment variable is unset — is read line by line [S1].
+- Each line is trimmed of surrounding whitespace; lines that are entirely whitespace are skipped and non-empty trimmed lines are kept [S1].
+- Before each push_back, the code checks `if (g_history.size() >= MAX_HISTORY_SIZE) { g_history.erase(g_history.begin()); }`, so when the file contains more than 1000 entries the oldest ones are evicted and only the most recent 1000 (the tail of the file) remain in memory [S1].
+- The file itself is not rewritten or truncated during loading [S1].
+
+**Enforcement when appending (`add_to_history`)**
+
+- The command is trimmed first, and an entirely-whitespace command returns early without being recorded [S1].
+- The same guard applies — if `g_history.size() >= MAX_HISTORY_SIZE`, the oldest entry is erased from the front before the new command is pushed to the back, keeping the in-memory history at most 1000 entries [S1].
+- Persistence uses `std::ofstream file(path, std::ios::app)` and writes the trimmed command followed by `\n`. No size check is applied to the file contents at append time, so the file can grow beyond 1000 lines while the shell is running [S1].
+
+**Where the file is bounded**
+
+`save_history()` opens the file with `std::ios::trunc` and writes only the entries currently in `g_history` [S1]. Since the in-memory vector is capped at `MAX_HISTORY_SIZE`, the on-disk file is effectively reduced to at most the newest 1000 entries at this save point [S1][S2].
+
+**Summary of the distinction:** the cap is enforced on the in-memory list in both `load_history` and `add_to_history` by dropping the oldest entry before inserting a new one; the persistent file is only bounded when `save_history` rewrites it in truncation mode, while `add_to_history` itself appends unconditionally [S1].","S2,S1",,,,
+ars-cross-2,ArsiShell,cross_file,standard,completed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo","## Starting ArsiShell
+
+The supplied evidence does **not** include `main()` itself, so I can't show how `main` starts the shell from repository evidence. What the evidence does show:
+
+- The interactive loop is `run_shell()`, described as the ""Main shell Read-Eval-Print Loop (REPL)"" in `src/shell.h` [S5].
+- The architecture document says the main shell loop is implemented in `run_shell()` in `src/shell.cpp`, and that before each prompt it calls `check_background_jobs()` [S2].
+
+**Cautious inference:** it is likely that `main()` enters `run_shell()`, but the actual `main` body isn't in the provided evidence, so I can't confirm it.
+
+## Job representation
+
+The architecture doc gives a representative `Job` struct [S1]:
+
+```cpp
+struct Job {
+    int job_id;
+    std::vector<int> pids;
+    std::string command_line;
+    JobStatus status;
+    bool is_pipeline;
+
+#ifdef _WIN32
+    std::vector<HANDLE> process_handles;
+#endif
+};
+```
+
+Field meaning is confirmed by the pipeline execution code [S4]:
+
+- `job_id = g_next_job_id++` — sequential IDs from `[1]` upward [S1][S4].
+- `pids` — filled from the PIDs of each spawned process (`pi.dwProcessId` on Windows) [S4].
+- `command_line` — the raw command line string [S4].
+- `status` — set to `JobStatus::Running` for a newly backgrounded job [S4].
+- `is_pipeline` — set to `true` when the job came from the multi-stage pipeline path [S4].
+- `process_handles` — on Windows, the per-process `HANDLE`s used for later management [S1][S4].
+
+Jobs live in a global table `g_jobs`, with the next ID in `g_next_job_id` [S4]. The docs describe this as an ""internal job table"" where each background job is stored, assigned a small sequential ID, and later reaped by `check_background_jobs()` when finished [S1][S2][S5]. Job management built-ins declared in the header are `builtin_jobs()`, `builtin_kill()`, `builtin_fg()`, and `builtin_bg()` [S5].
+
+## Pipeline stage representation
+
+The stage type is `PipelineStage`; `execute_pipeline` takes a `const std::vector<PipelineStage>& stages` plus a background flag, an exit flag, and the raw command line [S5]. Fields used in the implementation [S4] indicate:
+
+- `stage.args` — a `std::vector<std::string>`: argument 0 is the command, the rest are its arguments; it is converted to a `char*` array for `execvp` [S4].
+- `stage.redir` — a `RedirectionInfo` (named in the `execute_pipeline`/single-command declarations [S5]) with:
+  - `has_input`, `input_file` — considered only for the first stage on POSIX [S4];
+  - `has_output`, `output_file`, `append_output` — considered only for the last stage, choosing `O_APPEND` vs `O_TRUNC` [S4].
+
+The `PipelineStage` struct definition itself is not in the supplied evidence, so the above is derived from its usage rather than the declaration.
+
+## Execution-time pipeline structures
+
+Inside `execute_pipeline` [S4]:
+
+- **Windows path:** a `pipes` array of handle pairs plus `STARTUPINFOA`/`PROCESS_INFORMATION` per stage; successful children accumulate in `child_procs` and their IDs in `spawned_pids`. On failure, already-started children are terminated [S4].
+- **POSIX path:** `std::vector<int[2]> pipefds(num_stages - 1)` created with `pipe()`, and a `std::vector<pid_t> pids`; each child `dup2`s pipe ends to `STDIN_FILENO`/`STDOUT_FILENO`, closes the remaining pipe descriptors, and `execvp`s the command [S4].
+- The docs add that ArsiShell closes unused pipe write handles promptly and uses cleanup guards so handles are closed if a stage fails to start [S1].
+
+One caveat: the POSIX excerpt is truncated at `pids.push_back(pid)`, so POSIX job-table registration isn't shown in the evidence.","S5,S2,S1,S4",,,,
+ars-cross-2,ArsiShell,cross_file,agent,completed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo","## How `main` starts ArsiShell
+
+`src/main.cpp` includes `""shell.h""` [S11] and its entire body simply calls `run_shell()` and returns 0 [S3]. So `main` performs no setup of its own — it hands control straight to the interactive loop.
+
+`run_shell()` is documented in the header as the ""Main shell Read-Eval-Print Loop (REPL)"" [S5] and does the following [S2]:
+
+1. Calls `load_history()` to load persistent history.
+2. Loops: calls `check_background_jobs()` to reap completed background jobs, prints the prompt `""ArsiShell> ""`, reads a line with `std::getline`.
+3. Expands history (`!!`, `!n`) via `expand_history`, tokenizes via `tokenize`, ignores empty input, and records the expanded command with `add_to_history`.
+4. Parses a trailing background operator with `parse_background`, then splits the tokens into pipeline stages with `parse_pipeline` into a `std::vector<PipelineStage>`.
+5. Calls `execute_pipeline(stages, is_background, should_exit, clean_cmd_line)` for each parsed command.
+
+On exit it calls `save_history()`, and on `_WIN32` it iterates `g_jobs` closing each stored `process_handles` entry and clears its handle vector before `g_jobs.clear()` [S2].
+
+## Job-related data structures
+
+From the header [S6]:
+
+- **`JobStatus`** enum: `Running`, `Done`, `Terminated`, `Stopped`.
+- **`Job`** struct:
+  - `int job_id` — sequential ArsiShell job ID (1, 2, 3…)
+  - `std::vector<int> pids` — OS process IDs
+  - `std::string command_line`
+  - `JobStatus status = JobStatus::Running`
+  - `bool is_pipeline = false` — multi-stage pipeline flag
+  - Under `_WIN32` only: `std::vector<HANDLE> process_handles` — handles used for reaping
+
+Jobs are constructed at runtime when a command is launched in the background. For a single external command, `execute_external` creates a `Job` with one PID, sets `is_pipeline = false`, and pushes it into `g_jobs` [S9]. For a multi-stage pipeline, `execute_pipeline` creates a `Job` whose `pids` are all spawned child PIDs, sets `is_pipeline = true`, and pushes it into `g_jobs` — additionally storing one `PROCESS_INFORMATION` handle per child in `job.process_handles` on Windows [S1], while the POSIX path records only PIDs [S8]. In both cases the job is announced to the user as `[job_id] PIDs ...` [S1][S8].
+
+## Pipeline stage data structures
+
+From the header [S6]:
+
+- **`RedirectionInfo`**: `input_file`, `output_file`, `append_output` (true for `>>`), `has_input`, `has_output`.
+- **`PipelineStage`**: `raw_tokens` (tokens before redirection extraction), `args` (command name and clean arguments), and `redir` (`RedirectionInfo`).
+
+`parse_pipeline` builds a `std::vector<PipelineStage>` by accumulating tokens into each stage's `raw_tokens` until a `|` separator, then, for each stage, calls `parse_redirection` to fill `args` and `redir` [S7]. It also validates the pipeline: leading/trailing `|` or `||` and empty stages are syntax errors, input redirection `<` is only allowed on the first stage, and output redirection `>` only on the last stage when there is more than one stage [S7].
+
+Downstream, `execute_pipeline` consumes this vector: a single stage is dispatched to `execute_builtin` or `execute_external`, whereas multiple stages get one pipe per boundary and each stage's `redir` is applied to the first stage's stdin and the last stage's stdout (e.g., using `CreateFileA` on Windows [S4] or `open`/`dup2` in the child after `fork` on POSIX [S1]).
+
+*Caveat:* the declarations of the globals `g_jobs`, `g_next_job_id`, and `g_history` are referenced by the implementations shown but are not themselves included in the supplied evidence; only their usage is visible.","S11,S3,S5,S2,S6,S9,S1,S8,S7,S4",,,,
+ars-cross-2,ArsiShell,cross_file,agent_verified,completed,How does main start ArsiShell and what data structures represent jobs and pipeline stages?,4,"main() calls run_shell() and returns 0 | JobStatus enum defines Running, Done, Terminated, Stopped | Job struct stores job_id, pids, command_line, status, is_pipeline | PipelineStage stores raw_tokens, args, and RedirectionInfo","`main` starts ArsiShell by calling `run_shell()` [S9], then returns `0` after that call completes [S9]. Based on the available evidence, `src/main.cpp` includes `""shell.h""` [S11].
+
+`run_shell()` is declared as the “Main shell Read-Eval-Print Loop (REPL)” [S4]. It loads history [S2], loops while printing the `ArsiShell> ` prompt [S2], reads a line, expands history, tokenizes, parses background/pipeline syntax, and dispatches to `execute_pipeline` [S2]. On exit, it saves history, closes remaining Windows background process handles, and clears `g_jobs` [S2].
+
+Jobs are represented by `struct Job`, described as “an active or completed background job” [S5]. It has:
+- `int job_id` for the ArsiShell sequential job ID [S5]
+- `std::vector<int> pids` for OS process IDs [S5]
+- `std::string command_line` [S5]
+- `JobStatus status`, defaulting to `Running` [S5]
+- `bool is_pipeline` indicating a multi-stage pipeline [S5]
+- under `_WIN32`, `std::vector<HANDLE> process_handles` for reaping [S5]
+
+`JobStatus` is an enum with `Running`, `Done`, `Terminated`, and `Stopped` [S5]. Background pipeline execution builds a `Job` with `is_pipeline = true` on both Windows and POSIX paths [S1, S8], pushes each spawned PID into `job.pids`, appends the job to `g_jobs`, and prints the job ID and PIDs [S1, S8]. For a single external background command, `execute_external` builds a `Job` with `is_pipeline = false` and one PID [S6].
+
+Pipeline stages are represented by `struct PipelineStage`, “a single command stage within a pipeline” [S5]. It contains `raw_tokens` for tokens before redirection extraction [S5], `args` for the command name and clean arguments [S5], and `RedirectionInfo redir` for that stage’s redirection [S5]. `RedirectionInfo` stores `input_file`, `output_file`, `append_output`, `has_input`, and `has_output`; `append_output` is `true` for `>>` [S5].
+
+`parse_pipeline` takes the tokenized line and produces `std::vector<PipelineStage>` [S7]. It splits on `|` [S7], rejects empty leading/trailing/middle stages and `||` [S7], runs `parse_redirection` per stage [S7], and for multi-stage pipelines rejects input redirection on non-first stages and output redirection on non-last stages [S7].
+
+`execute_pipeline` accepts `const std::vector<PipelineStage>&` [S3, S4], consumes each stage’s `args` and `redir` [S1, S3], and opens `stage.redir.input_file`/`output_file` while using `append_output` to choose append versus truncate behavior [S1, S3].","S9,S11,S4,S2,S5,S6,S7",,,,
+ars-multi-1,ArsiShell,multi_hop,standard,failed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)",,,,,,
+ars-multi-1,ArsiShell,multi_hop,agent,completed,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)","## Trace of `run_shell`: from input to pipeline execution
+
+### 1. Setup and loop (S1)
+`run_shell()` first calls `load_history()` to load persistent history from the home directory, then initializes `line`, `should_exit = false`, and `last_exit_code = 0` (immediately suppressed with `(void)last_exit_code;`) and enters `while (!should_exit)` [S1]. On loop exit it calls `save_history()`; under `_WIN32` it closes remaining background job handles and then clears `g_jobs` unconditionally [S1].
+
+### 2. Per-iteration steps inside the loop (S1, numbered 1–10 in the source)
+
+1. **Reap background jobs**: `check_background_jobs()` runs before the prompt is displayed [S1].
+2. **Prompt**: writes `""ArsiShell> ""` to `std::cout` and flushes [S1].
+3. **Read line**: `std::getline(std::cin, line)`; on failure (EOF) prints a newline and `break`s out of the loop [S1].
+4. **History expansion**: `expand_history(line, expanded_line, expand_error)` handles `!!` and `!n`. On failure it prints `ArsiShell: <error>` to `std::cerr` and `continue`s (skipping the rest of this iteration) [S1].
+5. **Tokenize**: `tokenize(expanded_line, raw_tokens, parse_error)`; failure prints the error and `continue`s [S1]. Per the header comment, tokenize produces command, argument, redirection, and pipe/background operator tokens [S4].
+6. **Empty input**: if `raw_tokens` is empty, `continue` [S1].
+7. **History record**: `add_to_history(expanded_line)` — note it records the *expanded* line, after step 4 [S1].
+8. **Background operator**: `parse_background(raw_tokens, is_background, bg_error)`; failure prints the error and `continue`s. If the token list is now empty, `continue` [S1].
+   - `clean_cmd_line` is then derived from `expanded_line`: when `is_background`, it truncates at the last `&` and trims trailing whitespace (`"" \t\r\n""`) [S1]. This cleaned string is what gets passed to `execute_pipeline` as `raw_cmd_line` and stored in `Job::command_line` for background jobs [S1][S3][S8].
+9. **Pipeline parsing**: `parse_pipeline(raw_tokens, stages, pipe_error)`; failure prints the error and `continue`s. If `stages` is empty, `continue` [S1].
+10. **Execution**: `last_exit_code = execute_pipeline(stages, is_background, should_exit, clean_cmd_line)` [S1]. (The returned code is stored in a variable that is otherwise unused in the shown body.)
+
+### 3. `parse_pipeline` (S7)
+- Clears `stages`/`error`; empty token list returns `true` (leaving `stages` empty) [S7].
+- Rejects a leading or trailing `|` or `||`, and any `||` token anywhere, with syntax errors [S7].
+- Splits on `|` tokens into `PipelineStage` objects by accumulating into `current_stage.raw_tokens`; empty stages before/between/after pipes are errors [S7].
+- Then for each stage calls `parse_redirection(stages[k].raw_tokens, stages[k].args, stages[k].redir, redir_err)` to separate redirection operators/filenames from arguments [S7][S4].
+- For multi-stage pipelines only, validates that `<` appears only on the first stage and `>` only on the last stage [S7].
+
+### 4. `execute_pipeline` (S2, S3, S8)
+
+**Zero stages**: returns 0 [S2].
+
+**Single stage** (`num_stages == 1`) — this path bypasses the pipe code [S2]:
+- If the command is `cd` or `exit` and `is_background`, prints a note that it ""has no effect on parent shell"" and returns 0 [S2].
+- Calls `execute_builtin(stages[0].args, should_exit, exit_code, stages[0].redir)`; if it returns true, the function returns `exit_code`, printing `[background task finished]` for background `echo`/`pwd`/`history`/`help`/`jobs` [S2].
+- Otherwise delegates to `execute_external(stages[0].args, stages[0].redir, is_background, raw_cmd_line)` [S2]. (`execute_external` in turn forks/`CreateProcessA`s the program with redirections and, in background mode, registers a `Job` in `g_jobs` [S9].)
+
+**Multi-stage — `_WIN32` branch**:
+- Creates `num_stages - 1` pipes with `CreatePipe` using inheritable `SECURITY_ATTRIBUTES`, then clears `HANDLE_FLAG_INHERIT` on the ends owned by the parent; on creation failure it closes previously created handles and returns 1 [S2]. A `PipeCleanupGuard` destructor closes all pipe handles on scope exit [S2].
+- For each stage `i`: input handle is stdin for stage 0 (or `CreateFileA` on `redir.input_file`, after an existence check) and `pipes[i-1].hRead` otherwise; output handle is stdout for the last stage (or `CreateFileA` on `redir.output_file`, using `OPEN_ALWAYS` + seek-to-end when `append_output`, else `CREATE_ALWAYS`) and `pipes[i].hWrite` otherwise [S2].
+- Built-ins `echo`, `pwd`, `history`, `help`, `jobs` are emulated in the parent on this platform: their output is formatted into a string and written directly to the stage's output handle with `WriteFile`, then the relevant pipe ends/handles are closed and the loop `continue`s [S2].
+- `cd`, `exit`, `kill`, `fg`, `bg` inside a pipeline print a note that they have no effect on the parent shell, close the relevant handles, and `continue` [S2][S3].
+- All other commands: the argument vector is rebuilt into a command line via `quote_windows_arg`, then `CreateProcessA` is called with `STARTF_USESTDHANDLES`, `bInheritHandles = TRUE`, stage input/output handles, and `hStdError = GetStdHandle(STD_ERROR_HANDLE)` [S3].
+- After each spawn: closes `pipes[i].hWrite`, `pipes[i-1].hRead`, and any opened file handles [S3]. On failure it sets `stage_failed`, prints a specific message (`command not found` / `permission denied` / generic error) and `break`s; on success it closes the thread handle and records the process handle and PID [S3].
+- If any stage failed: `TerminateProcess(pi.hProcess, 1)` on already-spawned children, closes their handles, returns 1 [S3].
+- Foreground: waits on each child with `WaitForSingleObject(..., INFINITE)`, reads `GetExitCodeProcess`, keeps the last exit code, closes handles, returns it [S3].
+- Background: builds a `Job` (new `job_id`, all PIDs, `command_line = raw_cmd_line`, `status = Running`, `is_pipeline = true`, process handles), pushes it to `g_jobs`, prints `[id] PIDs ...`, and returns 0 [S3].
+
+**Multi-stage — POSIX branch**:
+- Creates `num_stages - 1` pipe pairs with `pipe()`; failure prints an error and returns 1 [S3].
+- For each stage, `fork()`s. In the child: stage 0 redirects stdin from `input_file` (if `has_input`) else inherits stdin; other stages `dup2(pipefds[i-1][0], STDIN_FILENO)`; the last stage redirects stdout to `output_file` (with `O_TRUNC` or `O_APPEND`) if `has_output`; other stages `dup2(pipefds[i][1], STDOUT_FILENO)`; all pipe fds are then closed [S3].
+- Child-side built-ins: `echo`, `pwd`, `history`, `help`, `jobs` are implemented inline and `_exit(0)`; `cd`/`exit`/`kill`/`fg`/`bg` inside a pipeline just `_exit(0)` [S3]. Everything else `execvp`s the argument vector; on failure it prints ""command not found"" and `_exit(127)` [S3].
+- The parent appends each child PID to `pids` [S3], then closes all pipe descriptors [S8].
+- If any fork failed: sends `SIGTERM` to all spawned PIDs, `waitpid`s them, returns 1 [S8].
+- Foreground: `waitpid` on every PID, keeps the last `status`, and returns `WEXITSTATUS(last_status)` if `WIFEXITED`, else 0 [S8].
+- Background: creates a `Job` with all PIDs, `command_line = raw_cmd_line`, `status = Running`, `is_pipeline = true`, pushes to `g_jobs`, prints `[id] PIDs ...`, returns 0 [S8].
+
+### Summary of the flow
+`load_history` → loop { `check_background_jobs` → prompt → `getline` → `expand_history` → `tokenize` → empty check → `add_to_history` → `parse_background` (+ `clean_cmd_line` trimming) → `parse_pipeline` (which internally calls `parse_redirection` per stage) → `execute_pipeline` }, with `execute_pipeline` dispatching single stages to `execute_builtin`/`execute_external` and multi-stage pipelines to pipe+fork/`CreateProcessA` logic, then `save_history` and job cleanup on exit [S1][S2][S3][S7][S8][S9].
+
+Note: the supplied evidence does not include the implementation bodies of `expand_history`, `tokenize`, `parse_background`, `parse_redirection`, `add_to_history`, `load_history`, `save_history`, or `execute_builtin`, so their internal behavior beyond the documented signatures [S4][S6] and the call sites in `run_shell` [S1] is not traceable here.","S1,S4,S3,S8,S7,S2,S9,S6",,,,
+ars-multi-1,ArsiShell,multi_hop,agent_verified,partial_verification,Trace the command-line processing pipeline inside run_shell from reading input to executing a pipeline.,4,"Calls check_background_jobs() before prompt | Calls expand_history(), tokenize(), add_to_history(), and parse_background() | Calls parse_pipeline() to build PipelineStage vector | Calls execute_pipeline(stages, is_background, should_exit, clean_cmd_line)","**Trace of `run_shell` command-line processing**
+
+1. `run_shell()` first restores shell history via `load_history()` [S2]. It sets up `std::string line`, `bool should_exit = false`, and `int last_exit_code = 0`; `last_exit_code` is explicitly cast to void immediately after declaration, so it is not consumed there [S2]. The REPL loop condition is `while (!should_exit)` [S2].
+
+2. At the top of the loop, `check_background_jobs()` is called before printing the prompt to check for completed background jobs and reap their resources [S2]. The header declares `check_background_jobs()` as checking for and reaping completed background jobs [S1].
+
+3. The prompt prints `""ArsiShell> ""` and flushes [S2]. Input is read via `std::getline(std::cin, line)` [S2]. If reading fails (EOF), the code prints a newline and breaks out of the loop [S2].
+
+4. `expand_history(line, expanded_line, expand_error)` expands `!!` and `!n` [S2]. On history-expansion failure, the code prints `""ArsiShell: "" << expand_error` and continues, skipping the rest of the iteration [S2].
+
+5. `tokenize(expanded_line, raw_tokens, parse_error)` produces `std::vector<std::string> raw_tokens` [S2]. On tokenization failure, the parse error is printed and the loop continues [S2]. If `raw_tokens.empty()`, the loop continues [S2]. The expanded line is appended with `add_to_history(expanded_line)` [S2].
+
+6. `parse_background(raw_tokens, is_background, bg_error)` sets the `is_background` flag and reports errors [S2]. On background-operator parse error, the message is printed and the loop continues [S2]. If parsing the remaining tokens leaves `raw_tokens` empty, the loop continues [S2].
+
+7. `clean_cmd_line` is initialized from `expanded_line` [S3]. If `is_background`, the code finds the last `&` with `find_last_of('&')` and truncates the string there [S3]. It strips trailing whitespace with `find_last_not_of("" \t\r\n"")` [S3].
+
+8. `parse_pipeline(raw_tokens, stages, pipe_error)` builds `std::vector<PipelineStage> stages` [S3]. On pipeline parse error, the message is printed and the loop continues [S3]. If `stages.empty()`, the loop continues [S3].
+
+9. Execution is done via `last_exit_code = execute_pipeline(stages, is_background, should_exit, clean_cmd_line)` [S3]. The header signature confirms `execute_pipeline` takes the stages, the background flag, `bool& should_exit` by reference, and the raw command-line string [S1].
+
+10. **Execution details:** Based on the available evidence, in a child branch of `execute_pipeline`, arguments are packed into `argv` and terminated with `nullptr` [S2]. The child branch executes with `execvp(argv[0], argv.data())` [S2]. On exec failure, the child prints `""ArsiShell: command not found: "" << stage.args[0]` and calls `_exit(127)` [S2]. In the parent branch, the child PID is appended to `pids` [S2]. The parent closes the pipe descriptors with `close(pipefds[k][0]); close(pipefds[k][1])` for each of the `num_stages - 1` pipes [S2].
+
+11. If `stage_failed` is set, all collected PIDs are terminated with `kill(p, SIGTERM)` [S2]; PIDs are then reaped with `waitpid(p, nullptr, 0)` and the function returns `1` [S2]. In foreground execution, `waitpid(p, &status, 0)` is called for every PID, keeping `last_status` from the last one [S2]. Foreground execution returns `WEXITSTATUS(last_status)` if that status is a normal exit, otherwise `0` [S2]. In background execution, a `Job` is created with `g_next_job_id++` and all PIDs copied in [S2]; the background `Job` has `command_line = raw_cmd_line`, `status = JobStatus::Running`, and `is_pipeline = true` [S2].
+
+12. When the loop terminates, `save_history()` is called [S3]. Under `_WIN32`, remaining background process handles are closed for each job and `process_handles` is cleared [S3]. `g_jobs.clear()` runs unconditionally at the end [S3].","S2,S1,S3",,,,
+ars-multi-2,ArsiShell,multi_hop,standard,completed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,"ArsiShell tracks background jobs in an internal job table after a command is marked with `&`, returning to the prompt instead of waiting for completion [S5]. Each job record includes a sequential job ID, PIDs, command line, status, a pipeline flag, and — on Windows — process handles [S5]. Job IDs are assigned sequentially as `[1]`, `[2]`, `[3]`, etc. [S5].
+
+Before every prompt, `run_shell()` calls `check_background_jobs()` [S1]. This check is non-blocking: it inspects tracked background processes and determines whether they have finished [S4]. On Windows it uses `WaitForSingleObject` with a timeout of `0`, meaning it checks immediately rather than waiting; on POSIX it uses `waitpid(pid, &status, WNOHANG)` [S2]. When all processes in a job have finished, ArsiShell prints a completion message such as `[2] Done    command`, closes the process handles, and removes the job from the job table [S2][S4].
+
+On shell exit, `run_shell()` clears the job table with `g_jobs.clear()` [S1]. On Windows, before clearing it, the shell iterates over any remaining jobs, calls `CloseHandle()` on each stored process handle, and clears each job’s handle list [S1]. The architecture documentation also identifies correct closure of Win32 process handles as part of OS resource cleanup [S2][S4].","S5,S1,S4,S2",,,,
+ars-multi-2,ArsiShell,multi_hop,agent,completed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,"## Tracking
+
+- Background jobs live in a process-global job table: `static std::vector<Job> g_jobs;` with `static int g_next_job_id = 1;` for sequential IDs [S12].
+- The `Job` record (as documented) holds `job_id`, `pids`, `command_line`, `status`, `is_pipeline`, and, on Windows, `process_handles` [S8].
+- A trailing `&` is detected by `parse_background(...)` in `run_shell`, and the resulting `is_background` flag is passed to `execute_pipeline(...)`; the command line with the `&` stripped is also kept for the job record [S1].
+- Job IDs are small sequential ArsiShell identifiers, distinct from OS PIDs [S9]. A background pipeline like `program1 | program2 &` is stored as **one** job containing multiple PIDs, so `jobs`/`fg`/`kill` act on the whole pipeline [S9].
+- The `jobs` builtin lists tracked jobs and itself performs the same non-blocking ""is it done?"" probe, marking `JobStatus::Done` and printing status/PIDs/command line [S5][S11][S12].
+
+## Reaping before each prompt
+
+- `run_shell` calls `check_background_jobs()` at the top of every loop iteration, **before** printing `ArsiShell> ` [S1]. The architecture doc describes this as the ""Check Background Jobs"" step preceding ""Show ArsiShell Prompt"" [S4], and the source comment identifies it as reaping completed jobs before the prompt, notifying the user, and freeing resources [S2][S12].
+- `check_background_jobs()` is non-blocking [S4][S9]:
+  - Windows: `if (g_jobs.empty()) return;` then for each job, `WaitForSingleObject(h, 0)` on every `process_handles` entry; the job is done only if all return `WAIT_OBJECT_0` [S10][S12]. Docs explain the timeout `0` means ""check immediately instead of waiting"" [S3][S9].
+  - POSIX: `waitpid(pid, &status, WNOHANG)` per PID; done only if the return equals that PID [S10][S12].
+- If every process in a job has finished, the function prints `[<job_id>] Done    <command_line>`, closes each Windows handle via `CloseHandle` and clears `process_handles`, then erases the job from `g_jobs` [S10][S12]. If not done, it advances the iterator, leaving the job tracked [S10]. The docs summarize the same three steps: print completion message, close process handles, remove job from the job table [S3][S4].
+
+## Cleanup on shell exit
+
+- The main loop exits when `should_exit` is set (by the `exit` builtin [S6]) or on EOF from `std::getline` [S1].
+- After the loop, `run_shell` calls `save_history()`, then under `#ifdef _WIN32` iterates `g_jobs`, calls `CloseHandle(h)` on every remaining `job.process_handles` entry, and clears each job's handle vector [S1].
+- Finally `g_jobs.clear()` is executed **outside** the platform guard, so the job table is emptied on all platforms [S1].
+
+Note what the evidence does *not* show: the exit cleanup shown closes outstanding Windows process handles and clears the job table; nothing in the supplied code shows it terminating still-running background processes at shell exit. The docs elsewhere describe termination only via the `kill` builtin (`TerminateProcess()` on Windows, `kill(pid, SIGTERM)` on POSIX) [S3][S6].","S12,S8,S1,S9,S5,S11,S4,S2,S10,S3,S6",,,,
+ars-multi-2,ArsiShell,multi_hop,agent_verified,verification_failed,"How are background jobs tracked, reaped before each prompt, and cleaned up on shell exit in ArsiShell?",3,Tracks jobs in g_jobs with g_next_job_id | Calls check_background_jobs() before displaying prompt in run_shell() | Closes Windows process_handles on _WIN32 and clears g_jobs on exit,"## Tracking
+
+Background jobs live in a process‑wide table:
+
+- `static std::vector<Job> g_jobs;` with `static int g_next_job_id = 1;` — the next job id is a monotonically increasing sequence starting at 1 [S11].
+- Each `Job` records `job_id` (sequential 1, 2, 3…), `pids` (OS process IDs), `command_line`, `status` (defaults to `JobStatus::Running`, with `Running/Done/Terminated/Stopped` available), `is_pipeline`, and — on Windows only — `std::vector<HANDLE> process_handles` described as the ""Process handles for reaping"" [S10].
+- A pipeline is tracked as a single job carrying multiple PIDs/handles: the test suite asserts `[2] PIDs` for a two-stage background pipeline and treats a backgrounded pipeline as one job entry [S5]. The `jobs` built‑in lists the tracked table [S11], [S9].
+
+## Reaping before each prompt
+
+The main loop explicitly runs the reaper as step 1 of every iteration, before printing `ArsiShell> ` [S2]:
+
+```
+while (!should_exit) {
+    // 1. Check for completed background jobs and reap them before displaying prompt
+    check_background_jobs();
+    // 2. Display Prompt
+```
+
+`check_background_jobs()` works as follows [S6], [S11]:
+
+1. Returns immediately if `g_jobs` is empty.
+2. For each job, sets `all_done = true` and tests every process in the job:
+   - **Windows:** `WaitForSingleObject(h, 0)` on each `process_handles` entry; any result other than `WAIT_OBJECT_0` marks the job not done and breaks.
+   - **POSIX:** `waitpid((pid_t)pid, &status, WNOHANG)`; the job is only considered done if the return value equals the pid.
+3. If all processes finished, it prints `[<job_id>] Done    <command_line>`, then on Windows calls `CloseHandle(h)` for each handle and clears `process_handles`, and finally erases the job from `g_jobs` via `it = g_jobs.erase(it)`. Otherwise it advances the iterator.
+
+The zero timeout makes this non‑blocking: the architecture doc states the timeout value `0` ""means the function checks the process state immediately instead of waiting,"" and that if the shell finds finished work it prints a completion message, closes process handles, and removes the job from the job table, so the prompt is never frozen [S4], [S7]. Tests expect this asynchronous path to produce a `Done` message before a subsequent prompt (""asynchronous completion reaped before prompt"") and to survive rapid job creation/completion [S5].
+
+On POSIX, the `waitpid` call itself is what reaps the child; on Windows the `CloseHandle` loop in the same branch releases the kernel handles [S6].
+
+## Cleanup on shell exit
+
+After the loop ends, `run_shell()` saves history and then performs exit cleanup [S2]:
+
+```cpp
+save_history();
+
+#ifdef _WIN32
+    // Clean up any remaining background process handles when the shell exits
+    for (auto& job : g_jobs) {
+        for (HANDLE h : job.process_handles) {
+            CloseHandle(h);
+        }
+        job.process_handles.clear();
+    }
+#endif
+    g_jobs.clear();
+```
+
+So on Windows every still‑open handle in every still‑tracked job is closed, and in all builds the job table is emptied unconditionally. Note what the evidence does *not* show: this exit path only closes Windows handles and clears the vector — it does not print `Done` messages, does not call `waitpid` for outstanding POSIX children, and does not terminate still‑running jobs. Those tracked jobs would simply be forgotten when `g_jobs.clear()` runs. (Termination of tracked jobs is instead a user action via the `kill` built‑in [S9], [S8], which the architecture doc says uses `TerminateProcess()` on Windows and `kill(pid, SIGTERM)` on POSIX [S4], and which tests check with `[1] terminated` output [S5].)
+
+The exit path is also exercised by tests asserting a ""clean shell exit without crash"" after eight rapid background jobs plus a final `exit` [S5], and the architecture doc's handle‑testing section describes using `GetProcessHandleCount()` in `tests/verify_handles.py` to confirm handles are released [S4].","S11,S10,S5,S9,S2,S6,S4,S7,S8",,,,
